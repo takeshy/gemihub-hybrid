@@ -36,8 +36,8 @@ assistant without entering an API key.
 - **Three-tier hybrid routing.** Each request is routed on-device or to the
   cloud based on what it needs (see below). Single-shop facts stay on the
   device, while cross-shop comparisons, safety-sensitive questions such as
-  allergies, and live availability and booking use the cloud with deterministic
-  MCP tools.
+  allergies, and live availability and booking use the cloud with each shop's
+  own deterministic booking MCP tools.
 - **On-device booking preflight.** Gemini Nano collects booking details before
   any cloud call is made.
 - **Voice dictation with on-device tidy-up.** Visitors can dictate questions
@@ -53,7 +53,8 @@ assistant without entering an API key.
   `specialOpeningHoursSpecification`, and published list prices as `Offer`)
   across on-device prompts, embedded storefront markup for search engines, and
   the public `/api/mcp` endpoint (`list_town_shops`, `query_shop_facts`,
-  `search_local_events`). Bookings stay on each shop's page.
+  `search_local_events`). Bookings stay on each shop's page using each shop's
+  own booking MCP tools.
 
 ## How we built it
 
@@ -77,9 +78,10 @@ routing pipeline on the Firebase AI Logic Web SDK.
    follow-ups that depend on earlier turns, and availability checks and
    bookings go to Gemini 3.5 Flash-Lite. Allergy questions and price
    calculations go to the cloud on purpose: an on-device guess there could
-   mislead a visitor. Gemini Nano may quote a published list price as listed.
-   MCP tools remain the only source of truth for availability, booking price,
-   and confirmation.
+   mislead a visitor. Gemini Nano may quote a published list price or dietary
+   label exactly as listed, while judging whether a dish is safe for an allergy
+   always goes to the cloud. Each shop's own booking MCP tools remain the only
+   source of truth for availability, booking price, and confirmation.
 
 Common first-turn questions (hours, address, menu) and incomplete booking
 requests stay on the device, reserving cloud calls for comparisons, follow-ups,
@@ -91,7 +93,9 @@ Chrome needs a user action to download Gemini Nano. Early on, a race between
 preparing the model and sending the first message sent even browsers that
 already had Nano to the cloud on the first turn. Checking availability at
 startup, which needs no user action, and waiting up to 250 ms fixed this
-without blocking chat while a download is in progress.
+while allowing cloud chat during the download. Each tab allows 20 cloud calls
+per rolling 10 minutes. One question may use several calls. On-device calls
+are unlimited.
 
 Starting the first on-device chat also took noticeable time because Chrome had
 to load Gemini Nano into memory on the first prompt, and while Nano begins
