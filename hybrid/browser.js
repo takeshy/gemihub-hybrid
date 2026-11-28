@@ -288,12 +288,6 @@ export function mountHybridControls(engine, connection) {
   let pendingLabel = null;
   const messages = root.querySelector("#ns-msgs");
   const inputBar = root.querySelector(".ns-inputbar");
-  const usage = document.createElement("p");
-  usage.className = "hybrid-usage-note";
-  usage.textContent = label(
-    `クラウドAIはこのタブで${CLOUD_WINDOW_MINUTES}分間に${CLOUD_CALL_LIMIT}回まで。1つの質問で複数回呼び出す場合があります。Gemini Nanoが端末内で処理する分には回数制限がありません。`,
-    `Cloud AI allows ${CLOUD_CALL_LIMIT} calls per ${CLOUD_WINDOW_MINUTES} minutes in this tab. One question may use several calls. On-device Gemini Nano calls are unlimited.`);
-  inputBar?.before(usage);
   let preview = null;
   const clearPreview = () => {
     preview?.remove();
@@ -406,6 +400,12 @@ export function mountHybridControls(engine, connection) {
     if (event.key === "Enter") dictation?.cancel();
   }, { capture: true });
   const open = document.getElementById("ai-settings-open");
+  const usage = document.createElement("p");
+  usage.className = "assistant-note hybrid-usage-note";
+  usage.textContent = label(
+    `端末内AIの場合は回数制限がありません。クラウドAIはこのタブで${CLOUD_WINDOW_MINUTES}分間に${CLOUD_CALL_LIMIT}回までです。1つの質問で複数回呼び出す場合があります。`,
+    `On-device AI has no call limit. Cloud AI allows ${CLOUD_CALL_LIMIT} calls per ${CLOUD_WINDOW_MINUTES} minutes in this tab. One question may use several cloud calls.`);
+  open.parentElement.after(usage);
   open.classList.add("hybrid-settings-open");
   open.disabled = false;
   syncDeviceState(hybrid.device, hybrid.deviceProgress);
