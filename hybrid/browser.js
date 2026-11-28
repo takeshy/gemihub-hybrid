@@ -1,6 +1,6 @@
 import { createDictation, speechRecognitionConstructor } from "./dictation.js";
 import { InferenceSource } from "firebase/ai";
-import { HybridInference } from "./firebase-client.js";
+import { CLOUD_CALL_LIMIT, CLOUD_WINDOW_MINUTES, HybridInference } from "./firebase-client.js";
 import {
   DECISION_SCHEMA,
   BOOKING_PREFLIGHT_SCHEMA,
@@ -234,8 +234,8 @@ export function mountHybridControls(engine, connection) {
   for (const element of root.querySelectorAll('[data-ns-slot="settings"]')) element.remove();
   document.getElementById("ai-setup-heading").textContent = label("端末内AIのセットアップ", "On-device AI setup");
   document.getElementById("ai-setup-description").textContent = label(
-    "対応端末のデスクトップ版Chrome 149以降で、端末内AIを準備できます。チャットはモデルの読み込み後に利用できます。",
-    "On-device AI runs on compatible computers with desktop Chrome 149 or later. Chat unlocks after the model loads.");
+    "対応端末のデスクトップ版Chrome 149以降で、端末内AIを準備できます。モデルの準備前もクラウドでチャットできます。",
+    "On-device AI runs on compatible computers with desktop Chrome 149 or later. You can chat in the cloud before downloading the model.");
   const requirements = document.createElement("a");
   requirements.href = "https://developer.chrome.com/docs/ai/get-started#hardware";
   requirements.target = "_blank"; requirements.rel = "noopener noreferrer";
@@ -288,10 +288,12 @@ export function mountHybridControls(engine, connection) {
   let pendingLabel = null;
   const messages = root.querySelector("#ns-msgs");
   const inputBar = root.querySelector(".ns-inputbar");
-  const gateStatus = document.createElement("p");
-  gateStatus.className = "hybrid-device-gate";
-  gateStatus.setAttribute("role", "status");
-  inputBar?.before(gateStatus);
+  const usage = document.createElement("p");
+  usage.className = "hybrid-usage-note";
+  usage.textContent = label(
+    `クラウドAIはこのタブで${CLOUD_WINDOW_MINUTES}分間に${CLOUD_CALL_LIMIT}回まで。1つの質問で複数回呼び出す場合があります。Gemini Nanoが端末内で処理する分には回数制限がありません。`,
+    `Cloud AI allows ${CLOUD_CALL_LIMIT} calls per ${CLOUD_WINDOW_MINUTES} minutes in this tab. One question may use several calls. On-device Gemini Nano calls are unlimited.`);
+  inputBar?.before(usage);
   let preview = null;
   const clearPreview = () => {
     preview?.remove();
@@ -342,15 +344,7 @@ export function mountHybridControls(engine, connection) {
         "On-device AI could not load. Please try again.")
       : state === "downloading" ? `${label("モデルをダウンロード中", "Downloading model")} ${Math.round((progress || 0) * 100)}%`
       : state === "preparing" ? label("端末内AIを読み込み中…", "Loading on-device AI…")
-      : label("チャットを使うには端末内AIを準備してください。", "Set up on-device AI to start chatting.");
-    const blocked = hybrid.canChat === false;
-    gateStatus.hidden = !blocked;
-    const assistantStatus = document.getElementById("assistant-status");
-    if (assistantStatus) assistantStatus.hidden = blocked;
-    const welcome = messages?.querySelector("[data-welcome]");
-    if (welcome) welcome.inert = blocked;
-    gateStatus.textContent = blocked ? device.textContent : "";
-    for (const control of root.querySelectorAll("#ns-input, #ns-send, .hybrid-chip, .hybrid-dictation")) control.disabled = blocked;
+      : label("端末内AIの利用は任意です。", "On-device AI setup is optional.");
   };
   const unsubscribe = hybrid.subscribe(event => {
     if (event.faqDelta && messages && inputBar?.dataset.turnActive === "true") {
@@ -407,17 +401,9 @@ export function mountHybridControls(engine, connection) {
   const dictation = mountDictation({ root, inputBar, hybrid, label, english });
   const start = () => { dictation?.cancel(); void hybrid.prepareDevice(); };
   prepare.addEventListener("click", start);
-  const beforeSend = event => {
-    if (hybrid.canChat === false) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
-    dictation?.cancel();
-  };
-  root.querySelector("#ns-send")?.addEventListener("click", beforeSend, { capture: true });
+  root.querySelector("#ns-send")?.addEventListener("click", () => dictation?.cancel(), { capture: true });
   root.querySelector("#ns-input")?.addEventListener("keydown", event => {
-    if (event.key === "Enter") beforeSend(event);
+    if (event.key === "Enter") dictation?.cancel();
   }, { capture: true });
   const open = document.getElementById("ai-settings-open");
   open.classList.add("hybrid-settings-open");

@@ -5,16 +5,20 @@ import { getRemoteConfig, fetchAndActivate, getAll, isSupported } from "firebase
 import { DEFAULT_POLICY, boundedPolicy, routePolicy } from "./policy.js";
 import { firebaseSchema } from "./messages.js";
 
+export const CLOUD_CALL_LIMIT = 20;
+export const CLOUD_WINDOW_MINUTES = 10;
+const quotaKey = "gemihub-hybrid:cloud-calls";
+
 const ON_DEVICE_IO = Object.freeze({
   expectedInputs: [{ type: "text", languages: ["en", "ja"] }],
   expectedOutputs: [{ type: "text", languages: ["en", "ja"] }],
 });
 
 export class HybridInference {
-  constructor(config, { ai, factory = getGenerativeModel, now = () => performance.now(), requireDevice = true } = {}) {
+  constructor(config, { ai, factory = getGenerativeModel, now = () => performance.now() } = {}) {
     this.config = config; this.policy = boundedPolicy({ cloudModel: config.cloudModel });
     this.factory = factory; this.now = now; this.models = new Map(); this.logs = [];
-    this.listeners = new Set(); this.device = "not_prepared"; this.requireDevice = requireDevice;
+    this.listeners = new Set(); this.device = "not_prepared"; this.cloudCalls = [];
     if (ai) { this.ai = ai; return; }
     if (!config.firebase?.appId || !config.firebase?.projectId?.startsWith("gemihub-hybrid-"))
       throw new Error("Configure this clone's dedicated Firebase project.");
@@ -41,7 +45,19 @@ export class HybridInference {
     this.deviceProgress = progress;
     this.emit({ device, progress });
   }
-  get canChat() { return !this.requireDevice || this.device === "ready"; }
+  // Share the rolling window between town and shop pages in this tab.
+  readCloudCalls() {
+    try {
+      const saved = globalThis.sessionStorage?.getItem(quotaKey);
+      if (saved) this.cloudCalls = JSON.parse(saved);
+    } catch { /* Keep the in-memory window when storage is unavailable. */ }
+    const cutoff = Date.now() - CLOUD_WINDOW_MINUTES * 60_000;
+    return this.cloudCalls.filter(call => call.time > cutoff);
+  }
+  saveCloudCalls(calls) {
+    this.cloudCalls = calls;
+    try { globalThis.sessionStorage?.setItem(quotaKey, JSON.stringify(calls)); } catch { /* In-memory fallback. */ }
+  }
   async loadPolicy() {
     try {
       if (!await isSupported()) return;
@@ -138,14 +154,26 @@ export class HybridInference {
   async generate({ task, question, prompt, request, schema, systemInstruction, historyCount = 0,
     contextChars = 0, hasTools = false, crossShop = false, signal, finalAnswer = false, onDelta }) {
     signal?.throwIfAborted();
-    if (!this.canChat) throw new Error(globalThis.document?.documentElement?.lang === "en"
-      ? "Prepare on-device AI before starting a chat."
-      : "チャットを始める前に端末内AIを準備してください。");
     const size = JSON.stringify(request || prompt || "").length;
     if (size > this.policy.maxRequestChars) throw new Error("This conversation is too long. Start a new conversation.");
     const route = routePolicy({ question, contextChars, historyCount, hasTools, crossShop, task }, this.policy);
     const deviceAtStart = this.device;
-    const mode = route.local && deviceAtStart === "ready" ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD;
+    const calls = this.readCloudCalls();
+    const localReady = route.local && deviceAtStart === "ready";
+    let mode = localReady ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_IN_CLOUD;
+    let reservation;
+    if (calls.length < CLOUD_CALL_LIMIT) {
+      // PREFER_ON_DEVICE may fall back inside the SDK. Reserve before dispatch.
+      reservation = { id: crypto.randomUUID(), time: Date.now() };
+      this.saveCloudCalls([...calls, reservation]);
+    } else if (localReady) {
+      mode = InferenceMode.ONLY_ON_DEVICE;
+    } else {
+      const minutes = Math.max(1, Math.ceil((calls[0].time + CLOUD_WINDOW_MINUTES * 60_000 - Date.now()) / 60_000));
+      throw new Error(globalThis.document?.documentElement?.lang === "en"
+        ? `Cloud AI limit reached. Try again in ${minutes} min.`
+        : `クラウドAIの利用上限に達しました。約${minutes}分後に再試行できます。`);
+    }
     const started = this.now();
     let response;
     let streamed = false;
@@ -192,6 +220,8 @@ export class HybridInference {
         ]);
         response = result.response;
       }
+      if (reservation && response.inferenceSource === InferenceSource.ON_DEVICE)
+        this.saveCloudCalls(this.readCloudCalls().filter(call => call.id !== reservation.id));
       signal?.throwIfAborted();
       const source = response.inferenceSource === InferenceSource.ON_DEVICE ? "ON_DEVICE"
         : response.inferenceSource === InferenceSource.IN_CLOUD ? "IN_CLOUD" : "UNKNOWN";

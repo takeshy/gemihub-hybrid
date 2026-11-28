@@ -201,7 +201,7 @@ test("the town guide previews only verified on-device FAQ chunks", async () => {
   assert.deepEqual(received, ["Hours: ", "unconfirmed source", "cloud text"]);
 });
 
-test("available is not ready: both local and cloud requests wait for the startup session to load", async () => {
+test("available is not ready: cloud chat works while the startup session loads", async () => {
   const previous = globalThis.LanguageModel;
   try {
     const session = Promise.withResolvers();
@@ -220,9 +220,8 @@ test("available is not ready: both local and cloud requests wait for the startup
     assert.equal(creates, 1);
     assert.equal(hybrid.prepareDevice(), hybrid.preparing);
     const faq = { task: "single_shop", question: "What are the opening hours?", prompt: "Facts" };
-    await assert.rejects(hybrid.generate(faq), /端末内AI/);
-    await assert.rejects(hybrid.generate({ ...faq, hasTools: true }), /端末内AI/);
-    assert.deepEqual(modes, []);
+    assert.equal((await hybrid.generate(faq)).source, "IN_CLOUD");
+    assert.deepEqual(modes, [InferenceMode.ONLY_IN_CLOUD]);
     session.resolve({});
     await startup;
     assert.equal(hybrid.device, "ready");
@@ -231,7 +230,7 @@ test("available is not ready: both local and cloud requests wait for the startup
   } finally { globalThis.LanguageModel = previous; }
 });
 
-test("download needs a click, tracks progress, and retries without silently allowing cloud", async () => {
+test("download needs a click, tracks progress, and retries after failure", async () => {
   const previous = globalThis.LanguageModel;
   try {
     const first = Promise.withResolvers();
@@ -254,14 +253,11 @@ test("download needs a click, tracks progress, and retries without silently allo
     first.reject(new Error("download failed"));
     await preparing;
     assert.equal(hybrid.device, "unavailable");
-    assert.equal(hybrid.canChat, false);
     await hybrid.prepareDevice();
-    assert.equal(hybrid.canChat, true);
     globalThis.LanguageModel = undefined;
     const unsupported = new HybridInference({}, { ai: {} });
     await unsupported.probeAvailability();
     assert.equal(unsupported.device, "unsupported");
-    assert.equal(unsupported.canChat, false);
   } finally { globalThis.LanguageModel = previous; }
 });
 
@@ -639,4 +635,19 @@ test("a product listed twice keeps its catalog price, and same-name items with I
   assert.deepEqual(synced.menu.map(item => [item.id, item.price]), [["product:a", 500], ["product:b", 900]]);
   assert.deepEqual(synced.products, ["Tea"]);
   assert.deepEqual(registryFacts({ name: "Cafe", products: synced.menu }).products.map(item => item.id), ["product:a", "product:b"]);
+});
+
+test("cloud calls expire after ten minutes and exhausted quota still permits Nano", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const hybrid = new HybridInference({}, { ai: {}, factory: (_, { mode }) => ({
+    generateContent: async () => ({ response: { inferenceSource: mode === InferenceMode.ONLY_ON_DEVICE
+      ? InferenceSource.ON_DEVICE : InferenceSource.IN_CLOUD } })
+  }) });
+  hybrid.device = "ready";
+  const faq = { task: "single_shop", question: "What are the opening hours?", prompt: "Facts" };
+  for (let i = 0; i < 20; i++) assert.equal((await hybrid.generate(faq)).source, "IN_CLOUD");
+  await assert.rejects(hybrid.generate({ ...faq, hasTools: true }), /利用上限/);
+  assert.equal((await hybrid.generate(faq)).source, "ON_DEVICE");
+  t.mock.timers.tick(600_000);
+  assert.equal((await hybrid.generate({ ...faq, hasTools: true })).source, "IN_CLOUD");
 });

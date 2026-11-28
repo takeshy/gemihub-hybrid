@@ -42,7 +42,7 @@ function model({ mode, onDeviceParams }) {
 
 export async function aiConnection() {
   const config = await (await fetch(new URL("../parent-site/hybrid-config.json", import.meta.url))).json();
-  const hybrid = new HybridInference(config, { ai: {}, factory: (_ai, options) => model(options), requireDevice: false });
+  const hybrid = new HybridInference(config, { ai: {}, factory: (_ai, options) => model(options) });
   void hybrid.probeAvailability();
   return { mode: "hybrid", hybrid, config: { ...config, voice: false },
     setup: { router: new URL("/api/hybrid", location.origin).href, byokKey: "firebase-session", model: hybrid.policy.cloudModel } };
