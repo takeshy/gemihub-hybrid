@@ -42,7 +42,7 @@ try {
     }
     const usage = page.locator(".hybrid-usage-note");
     await usage.waitFor();
-    assert.match(await usage.textContent(), /20 calls per 10 minutes/);
+    assert.match(await usage.textContent(), /40 calls per 10 minutes/);
     assert.equal(await input.isEnabled(), true);
     assert.equal(await send.isEnabled(), true);
     assert.equal(await chip.isEnabled(), true);

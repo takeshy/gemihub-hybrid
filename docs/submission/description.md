@@ -93,7 +93,7 @@ Chrome needs a user action to download Gemini Nano. Early on, a race between
 preparing the model and sending the first message sent even browsers that
 already had Nano to the cloud on the first turn. Checking availability at
 startup, which needs no user action, and waiting up to 250 ms fixed this
-while allowing cloud chat during the download. Each tab allows 20 cloud calls
+while allowing cloud chat during the download. Each tab allows 40 cloud calls
 per rolling 10 minutes. One question may use several calls. On-device calls
 are unlimited.
 

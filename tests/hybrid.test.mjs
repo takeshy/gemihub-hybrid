@@ -645,7 +645,7 @@ test("cloud calls expire after ten minutes and exhausted quota still permits Nan
   }) });
   hybrid.device = "ready";
   const faq = { task: "single_shop", question: "What are the opening hours?", prompt: "Facts" };
-  for (let i = 0; i < 20; i++) assert.equal((await hybrid.generate(faq)).source, "IN_CLOUD");
+  for (let i = 0; i < 40; i++) assert.equal((await hybrid.generate(faq)).source, "IN_CLOUD");
   await assert.rejects(hybrid.generate({ ...faq, hasTools: true }), /利用上限/);
   assert.equal((await hybrid.generate(faq)).source, "ON_DEVICE");
   t.mock.timers.tick(600_000);

@@ -5,7 +5,7 @@ import { getRemoteConfig, fetchAndActivate, getAll, isSupported } from "firebase
 import { DEFAULT_POLICY, boundedPolicy, routePolicy } from "./policy.js";
 import { firebaseSchema } from "./messages.js";
 
-export const CLOUD_CALL_LIMIT = 20;
+export const CLOUD_CALL_LIMIT = 40;
 export const CLOUD_WINDOW_MINUTES = 10;
 const quotaKey = "gemihub-hybrid:cloud-calls";
 
