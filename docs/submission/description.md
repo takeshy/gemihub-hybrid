@@ -95,7 +95,9 @@ already had Nano to the cloud on the first turn. Checking availability at
 startup, which needs no user action, and waiting up to 250 ms fixed this
 while allowing cloud chat during the download. Each tab allows 40 cloud calls
 per rolling 10 minutes. One question may use several calls. On-device calls
-are unlimited.
+are unlimited. The cap is deliberate: high enough that a normal visit never
+reaches it, and its presence gives visitors a reason to enable the free,
+unlimited on-device AI.
 
 Starting the first on-device chat also took noticeable time because Chrome had
 to load Gemini Nano into memory on the first prompt, and while Nano begins
