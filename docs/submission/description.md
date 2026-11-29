@@ -30,7 +30,7 @@ conversation, and visitors can browse the town guide or chat with any shop's
 assistant without entering an API key.
 
 - **On-device answers for published facts.** Questions about one shop's
-  published information — hours, address, menu, dietary notes — run on Gemini
+  published information — hours, address, menu, dietary labels as listed — run on Gemini
   Nano in Chrome at no cost to the shop, and fall back to the cloud on browsers
   without Nano.
 - **Three-tier hybrid routing.** Each request is routed on-device or to the
@@ -68,7 +68,7 @@ routing pipeline on the Firebase AI Logic Web SDK.
    actually possible.
 2. **On-device: answering from published facts** (`PREFER_ON_DEVICE`). A
    first-turn question about one shop — hours, address, menu, listed prices,
-   dietary notes — is answered by Gemini Nano from that shop's published
+   dietary labels as listed — is answered by Gemini Nano from that shop's published
    schema.org JSON-LD facts (with date-specific hours overriding weekly hours),
    with streaming. Remote Config sets the size limits (1,200 characters for the
    question, 12,000 for the context), routing oversized fact sets safely to the
@@ -95,8 +95,8 @@ already had Nano to the cloud on the first turn. Checking availability at
 startup, which needs no user action, and waiting up to 250 ms fixed this
 while allowing cloud chat during the download. Each tab allows 40 cloud calls
 per rolling 10 minutes. One question may use several calls. On-device calls
-are unlimited. The cap is deliberate: high enough that a normal visit never
-reaches it, and its presence gives visitors a reason to enable the free,
+are unlimited. The cap is deliberate: designed not to interrupt a typical
+visit, and its presence gives visitors a reason to enable the free,
 unlimited on-device AI.
 
 Starting the first on-device chat also took noticeable time because Chrome had
