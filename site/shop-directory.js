@@ -1,7 +1,7 @@
 // The directory filter is independent of chat search conditions and reservation state.
 export const directoryGenres = shops => [...new Set(shops.map(s=>s.cuisine).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'en'));
 export const filterDirectory = (shops, genre) => shops.filter(s=>!genre||s.cuisine===genre);
-export const shopMapQuery = shop => typeof shop?.address==='string' && shop.address.trim() ? shop.address.trim() : '';
+export const shopMapQuery = shop => shop?.coordinates ? [shop.coordinates[1],shop.coordinates[0]].join(', ') : typeof shop?.address==='string' && shop.address.trim() ? shop.address.trim() : '';
 export const mapEmbedUrl = query => `https://maps.google.com/maps?q=${encodeURIComponent(query)}&hl=en&z=16&output=embed`;
 export const mapOpenUrl = query => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 export function mountShopDirectory({shops,cards}) {
@@ -19,7 +19,7 @@ export function mountShopDirectory({shops,cards}) {
  for(const shop of shops){
   const card=cards.get(shop.id);if(!card)continue;card.dataset.shopId=shop.id;
   if(shopMapQuery(shop)){
-   const address=document.createElement('p');address.className='muted shop-address';address.textContent=shop.address;card.append(address);
+   const address=document.createElement('p');address.className='muted shop-address';address.textContent=[shop.address,shop.coordinates?.slice().reverse().join(', ')].filter(Boolean).join(' · ');card.append(address);
    const button=document.createElement('button');button.type='button';button.className='shop-map-button';button.textContent='Show on map';button.setAttribute('aria-pressed','false');button.addEventListener('click',()=>{showMap(shop.id);document.getElementById('shop-directory-map').scrollIntoView({behavior:'smooth',block:'nearest'});});card.append(button);mapButtons.set(shop.id,button);
   }
  }

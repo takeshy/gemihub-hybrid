@@ -42,6 +42,7 @@ try {
     }
     const usage = page.locator(".hybrid-usage-note");
     await usage.waitFor();
+    if (path === "/") assert.match(await usage.locator("strong").innerText(), /^On-device AI .*shop hours and addresses offline, with no call limit/);
     assert.match(await usage.textContent(), /40 calls per 10 minutes/);
     assert.equal(await input.isEnabled(), true);
     assert.equal(await send.isEnabled(), true);
@@ -55,6 +56,7 @@ try {
     if (initial === "downloadable") {
       assert.equal(await page.evaluate(() => window.deviceLoadStarts), 0);
       await settings.click();
+      await page.getByRole("dialog").getByText(/Open saved town.*ask Nano about saved shop details.*offline/).waitFor();
       await page.locator(".hybrid-controls button").click();
     }
     await page.waitForFunction(() => typeof window.finishDeviceLoad === "function");

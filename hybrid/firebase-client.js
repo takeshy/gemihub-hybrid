@@ -3,16 +3,12 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-ch
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, InferenceSource, ThinkingLevel } from "firebase/ai";
 import { getRemoteConfig, fetchAndActivate, getAll, isSupported } from "firebase/remote-config";
 import { DEFAULT_POLICY, boundedPolicy, routePolicy } from "./policy.js";
+import { ON_DEVICE_IO } from "./device-text.js";
 import { firebaseSchema } from "./messages.js";
 
 export const CLOUD_CALL_LIMIT = 40;
 export const CLOUD_WINDOW_MINUTES = 10;
 const quotaKey = "gemihub-hybrid:cloud-calls";
-
-const ON_DEVICE_IO = Object.freeze({
-  expectedInputs: [{ type: "text", languages: ["en", "ja"] }],
-  expectedOutputs: [{ type: "text", languages: ["en", "ja"] }],
-});
 
 export class HybridInference {
   constructor(config, { ai, factory = getGenerativeModel, now = () => performance.now() } = {}) {

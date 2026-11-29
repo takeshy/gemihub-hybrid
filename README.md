@@ -138,6 +138,16 @@ When managed voice AI is enabled, **Talk to AI** appears beside the heading at t
 
 ---
 
+## Take Nakazakicho offline
+
+In **Ask the town guide**, select **Download Nakazakicho** over Wi-Fi or mobile data. Review the area and download size, then select **Start download**. The map, pins, shop details and search work without an account or an AI model. The three fictional demo restaurants have illustrative pins.
+
+- **Open the guide.** The usual homepage opens the online guide when connected. If you’re offline or the server takes more than five seconds to respond, it opens your saved guide at the same URL. To browse the saved copy while connected, choose **Open saved town** (`/saved/nakazaki/`). Its header shows the date and time of the shop information in Japan time. **← Back to town guide** returns to the online guide in the same tab when connected.
+- **Check for updates.** Opening the saved guide does not check for updates. While connected, select **Check for updates**. The dialog tells you whether your copy is current. If an update is available, it shows the download size and waits for **Start download**. You can keep using the previous version if the update fails. **Remove from device** deletes the saved copy.
+- **Ask about shops offline.** Separately, set up Gemini Nano in desktop Chrome on a supported computer. Ask “Which cafés are open on Sunday evening?” Nano interprets the question, and the guide checks saved hours and exceptions in Osaka time. The online chat also uses saved facts for standalone shop questions and shows their snapshot time. Offline questions use only the on-device model.
+
+[Map build and verification](offline/README.md)
+
 ## Core Stack
 
 - **Google Gemini API**

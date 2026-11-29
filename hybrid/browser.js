@@ -1,5 +1,7 @@
 import { createDictation, speechRecognitionConstructor } from "./dictation.js";
-import { InferenceSource } from "firebase/ai";
+import { InferenceMode, InferenceSource } from "firebase/ai";
+import { answerSavedQuestion } from "../offline/nano-answer.js";
+import { generateSavedText } from "./saved-text.js";
 import { CLOUD_CALL_LIMIT, CLOUD_WINDOW_MINUTES, HybridInference } from "./firebase-client.js";
 import {
   DECISION_SCHEMA,
@@ -42,7 +44,31 @@ export async function createConnection(configUrl) {
     setup: { router: new URL("/api/hybrid", location.origin).href, byokKey: "firebase-session", model: hybrid.policy.cloudModel } };
 }
 
-export function installHybridEngine(engine, connection, { getShops, getFacts, scope = "finder" } = {}) {
+async function savedFinderAnswer(hybrid, getSavedTown, question, named, signal) {
+  if (!getSavedTown || hybrid.device !== "ready" || named.length > 1 ||
+      !routePolicy({ question, task: "decision" }, hybrid.policy).local) return null;
+  // These fields and town documents belong to the live guide, outside the town pack.
+  if (/メニュー|商品|価格|値段|定価|料金|最新|イベント|図書館|公共施設|\b(menu|prices?|products?|latest|events?|library|facilities)\b/i.test(question)) return null;
+  const saved = await getSavedTown();
+  if (!saved?.shops.length || named.some(shop => !saved.shops.some(s => s.id === shop.id))) return null;
+  const started = performance.now();
+  const timeout = AbortSignal.timeout(45000);
+  const inferenceSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const generate = (prompt, schema, language) => generateSavedText(hybrid.ai, hybrid.policy.cloudModel, prompt, schema, language, inferenceSignal);
+  const answer = await answerSavedQuestion({ question, shops: saved.shops, policy: hybrid.policy, generate });
+  signal?.throwIfAborted();
+  if (!answer.usedNano || answer.noMatches) return null;
+  const japanese = /[぀-ヿ一-龯]/u.test(question);
+  const asOf = new Intl.DateTimeFormat(japanese ? "ja-JP" : "en-US", {timeZone:"Asia/Tokyo",
+    dateStyle:"medium", timeStyle:"short"}).format(new Date(saved.asOf));
+  const content = answer.text + "\n\n" + (japanese ? `保存した店情報（${asOf} 日本時間時点）` : `Saved shop information as of ${asOf} (Japan time)`);
+  hybrid.record({ task:"saved_shop_facts", reason:"saved_shop_facts", source:"ON_DEVICE",
+    requestedMode:InferenceMode.ONLY_ON_DEVICE, model:"Gemini Nano", durationMs:Math.round(performance.now() - started),
+    finalAnswer:true, fallback:false, at:new Date().toISOString() });
+  return content;
+}
+
+export function installHybridEngine(engine, connection, { getShops, getFacts, getSavedTown, scope = "finder" } = {}) {
   const hybrid = connection.hybrid;
   const signatures = new Map();
   engine.agentRunner = null; // All model calls use the same adapter, including peers.
@@ -68,6 +94,13 @@ export function installHybridEngine(engine, connection, { getShops, getFacts, sc
         } else {
           const shops = (getShops?.() || []).map(registryFacts);
           const named = shops.filter(shop => normalize(question).includes(normalize(shop.name)));
+          let savedAnswer;
+          try { savedAnswer = await savedFinderAnswer(hybrid, getSavedTown, question, named, request.signal); }
+          catch { request.signal?.throwIfAborted(); } // The online guide retains its normal routing on a cache or device failure.
+          if (savedAnswer) {
+            request.onContentDelta?.(savedAnswer);
+            return { content: savedAnswer, toolCalls: [], model: "Gemini Nano" };
+          }
           if (named.length === 1) {
             facts = named[0];
             preflightShopName = named[0].name;
@@ -222,7 +255,9 @@ export function mountHybridControls(engine, connection) {
     const note = document.createElement("p"); note.className = "hybrid-demo-note"; note.setAttribute("role", "note");
     note.textContent = label("デモ版：架空のお店です。実際の予約・請求・連絡は行いません。",
       "Demo only: fictional shops. No real bookings, charges or calls are made.");
-    (document.getElementById("assistant-status") || root).before(note);
+    const townSave = document.getElementById("town-download")?.closest(".town-save");
+    if (townSave) townSave.after(note);
+    else (document.getElementById("assistant-status") || root).before(note);
   }
   // The upstream runtime stays unmodified; no provider/key inputs remain in
   // this product. Existing saved profiles are ignored by explicit boot options.
@@ -246,8 +281,8 @@ export function mountHybridControls(engine, connection) {
   const device = document.createElement("p"); device.setAttribute("role", "status");
   // Chrome downloads Gemini Nano on the first preparation; no flag or relaunch is needed for text.
   const intro = document.createElement("p");
-  intro.textContent = label("「端末内AIを準備する」を押すと準備を始めます。初回はダウンロードに数分かかることがあります。",
-    "Press Prepare on-device AI to start. The first download may take a few minutes.");
+  intro.textContent = label("「端末内AIを準備する」を押すと、Gemini Nanoをダウンロードします。初回は数分かかることがあります。町案内で「中崎町をダウンロード」も済ませておくと、圏外でも「保存した街を開く」から、店の営業時間や住所についてNanoに質問できます。Nanoは端末に保存した店情報を使って答えます。",
+    "Select “Prepare on-device AI” to download Gemini Nano. The first download may take a few minutes. In the town guide, also select “Download Nakazakicho”. Once both are ready, choose “Open saved town” to ask Nano about saved shop details, such as opening hours, even while offline.");
   panel.append(intro, prepare, device, requirements);
   const close = document.getElementById("ai-setup-close");
   dialog.insertBefore(panel, close?.parentElement === dialog ? close : null);
@@ -402,9 +437,25 @@ export function mountHybridControls(engine, connection) {
   const open = document.getElementById("ai-settings-open");
   const usage = document.createElement("p");
   usage.className = "assistant-note hybrid-usage-note";
-  usage.textContent = label(
-    `端末内AIの場合は回数制限がありません。クラウドAIはこのタブで${CLOUD_WINDOW_MINUTES}分間に${CLOUD_CALL_LIMIT}回までです。1つの質問で複数回呼び出す場合があります。`,
-    `On-device AI has no call limit. Cloud AI allows ${CLOUD_CALL_LIMIT} calls per ${CLOUD_WINDOW_MINUTES} minutes in this tab. One question may use several cloud calls.`);
+  const townGuide = document.getElementById("town-download");
+  usage.lang = townGuide?.closest("[lang]")?.lang || document.documentElement.lang;
+  if (townGuide) {
+    const offline = document.createElement("strong");
+    offline.textContent = usage.lang === "en"
+      ? "On-device AI can answer questions about shop hours and addresses offline, with no call limit."
+      : "端末内AIなら、圏外でもお店の営業時間や住所を何度でも聞けます。";
+    usage.append(offline, usage.lang === "en"
+      ? " To use it offline, save Nakazakicho and set up Gemini Nano in Chrome on a supported computer."
+      : "中崎町を保存し、対応するパソコンのChromeでGemini Nanoを準備してください。");
+  } else {
+    usage.append(usage.lang === "en" ? "On-device AI has no call limit." : "端末内AIは何度でも使えます。");
+  }
+  const cloudLimit = document.createElement("span");
+  cloudLimit.className = "cloud-call-limit";
+  cloudLimit.textContent = usage.lang === "en"
+    ? `Cloud AI allows ${CLOUD_CALL_LIMIT} calls per ${CLOUD_WINDOW_MINUTES} minutes in this tab. A single question can use several calls.`
+    : `このタブでクラウドAIを呼び出せるのは${CLOUD_WINDOW_MINUTES}分間に${CLOUD_CALL_LIMIT}回までで、1つの質問に複数回使うことがあります。`;
+  usage.append(" ", cloudLimit);
   open.parentElement.after(usage);
   open.classList.add("hybrid-settings-open");
   open.disabled = false;

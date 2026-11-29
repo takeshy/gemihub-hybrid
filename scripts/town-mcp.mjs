@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { searchDocuments } from "../site/chat-documents.js";
+import { demoCoordinates } from "./hybrid-neighborhood.mjs";
 import { shopJsonLd } from "../hybrid/schema-org.js";
 
 const MCP_PROTOCOL = "2025-06-18";
@@ -104,14 +105,18 @@ export function townSlug(pageUrl, publicOrigin) {
   } catch { return undefined; }
 }
 
-export async function loadTownData({ siteDir, factsDir = siteDir, deployedOrigin, publicOrigin, storefrontFacts }) {
+export async function loadTownData({ siteDir, factsDir = siteDir, deployedOrigin, publicOrigin, storefrontFacts, requireRegistry = false }) {
   const rewrite = value => typeof value === "string" && deployedOrigin && publicOrigin
     ? value.replaceAll(deployedOrigin, publicOrigin) : value;
   const [shopsRaw, factsRaw, docsRaw] = await Promise.all([
-    readFile(resolve(siteDir, "shops.json"), "utf8").then(JSON.parse).catch(() => ({ shops: [] })),
+    readFile(resolve(siteDir, "shops.json"), "utf8").then(JSON.parse).catch(error => {
+      if (requireRegistry) throw error;
+      return { shops: [] };
+    }),
     readFile(resolve(factsDir, "shop-public-facts.json"), "utf8").then(JSON.parse).catch(() => ({})),
     readFile(resolve(siteDir, "chat-documents.json"), "utf8").then(JSON.parse).catch(() => ({ version: 1, documents: [] })),
   ]);
+  if (requireRegistry && !Array.isArray(shopsRaw?.shops)) throw new Error("Published registry unavailable");
   const registry = Array.isArray(shopsRaw?.shops) ? shopsRaw.shops : [];
   const published = shop => {
     const facts = factsRaw?.[shop.id];
@@ -130,6 +135,7 @@ export async function loadTownData({ siteDir, factsDir = siteDir, deployedOrigin
   }));
   const shops = registry.map(shop => {
     const extra = published(shop) || synced[shop.id] || {};
+    const coordinates = shop.coordinates ?? demoCoordinates(shop);
     return {
       id: shop.id,
       name: shop.name,
@@ -138,6 +144,7 @@ export async function loadTownData({ siteDir, factsDir = siteDir, deployedOrigin
       ...(typeof shop.industry === "string" ? { industry: shop.industry } : {}),
       description: shop.description,
       address: shop.address,
+      ...(coordinates && { coordinates }),
       hours: extra.hours || shop.hours || null,
       products: Array.isArray(extra.products) ? extra.products : [],
       // Priced menu entries feed only the JSON-LD; the tool results keep products as names.
@@ -292,6 +299,10 @@ export function createTownMcpHandler({ siteDir, factsDir, deployedOrigin, public
     return send(reply.status, reply.body);
   };
   // The finder page reads the same cached facts as /shop-public-facts.json.
+  // Each explicit download/update check uses the current published registry.
+  handler.publishedShops = async () => (await loadTownData({
+    siteDir, factsDir, deployedOrigin, publicOrigin, storefrontFacts, requireRegistry: true,
+  })).shops;
   handler.publishedFacts = async () => (await townData()).facts;
   return handler;
 }

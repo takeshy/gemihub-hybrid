@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./script.js"></script>
   <script type="module" src="./site.js"></script>
+  <script type="module" src="/town-download.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">本文へ</a>
@@ -31,8 +32,18 @@
     <section id="assistant" class="assistant panel" aria-labelledby="assistant-heading">
       <div class="section-heading"><span class="eyebrow">YOUR ASSISTANT</span><h2 id="assistant-heading">街のことを相談する</h2></div>
       <p>「今度のイベントは？」「図書館は何時まで？」など、街について知りたいことを聞いてください。運営が公開した資料をもとにご案内します。お店の紹介や飲食店の予約相談もできます。</p>
-      <p class="assistant-note">簡単な質問は端末内、複雑な相談はクラウドで処理します。<button id="ai-settings-open" class="text-button" type="button" disabled>AIの設定</button></p>
-      <p id="assistant-status" role="status">AIを準備しています。読み込めない場合も、登録店のリンクは使えます。</p>
+      <p class="assistant-note town-ai-setup"><button id="ai-settings-open" class="text-button" type="button" disabled>端末内AIをセットアップ</button></p>
+      <section class="town-save" lang="en" aria-labelledby="town-save-heading">
+        <div>
+          <h3 id="town-save-heading">Use the guide offline</h3>
+          <p>Save Nakazakicho over Wi-Fi or mobile data before you head out. If you’re offline or the network is too busy to load the guide, your saved map and shop details open here.</p>
+        </div>
+        <div class="town-save-actions">
+          <a id="town-open" href="/saved/nakazaki/" hidden>Open saved town</a>
+          <strong id="town-saved-status" hidden>Saved</strong>
+          <button type="button" id="town-download">Download Nakazakicho</button>
+        </div>
+      </section>
       <div id="shop-error" class="shop-error" role="alert" hidden>
         <p id="shop-error-text"></p>
         <a href="#registered-shops">登録店の一覧を見る</a>
@@ -56,6 +67,7 @@
         <iframe id="shop-page-frame" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
       </aside>
       </div>
+      <p id="assistant-status" role="status">AIを準備しています。読み込めない場合も、登録店のリンクは使えます。</p>
     </section>
     <section id="registered-shops" aria-labelledby="shops-heading">
       <div class="section-heading"><span class="eyebrow">OUR NEIGHBOURS</span><h2 id="shops-heading">登録されているお店</h2></div>

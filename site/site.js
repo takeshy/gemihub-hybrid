@@ -2,6 +2,7 @@
 // Mounts the assistant inside the existing page. Load it with:
 //   <script type="module" src="site.js"></script>
 // The page needs the mount markup from assistant-section.html.
+import { readSavedTown } from "./town-storage.js";
 import { App } from "./script.js";
 import { allergenLabel, COURSE_LABELS } from "./finder.js";
 import { ShopInquiries, installInquiryPolicy, reviewShopInquiries } from "./inquiries.js";
@@ -100,7 +101,7 @@ export class AssistantMount {
         () => [...document.querySelectorAll("#ns-msgs .ns-msg.user")].at(-1)?.textContent || "");
       installInquiryPolicy(booted.engine, App.inquiries);
       const engine = booted.engine;
-      installHybridEngine(engine, connection, { getShops: () => App.page.shops.map(shop => {
+      installHybridEngine(engine, connection, { getSavedTown: readSavedTown, getShops: () => App.page.shops.map(shop => {
         const facts = publishedFacts[shop.id];
         return facts?.sourcePageUrl === shop.pageUrl ? { ...shop, hours: facts.hours, products: facts.menu || facts.products } : shop;
       }) });

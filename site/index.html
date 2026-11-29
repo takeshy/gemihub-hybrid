@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./script.js"></script>
   <script type="module" src="./site.js"></script>
+  <script type="module" src="/town-download.js"></script>
 </head>
 <body class="town-guide">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -39,8 +40,18 @@
     <section id="assistant" class="assistant panel" aria-labelledby="assistant-heading">
       <div class="section-heading"><h2 id="assistant-heading">Ask the town guide</h2></div>
       <p>Ask when a shop opens, compare restaurants, or find out how to make a reservation.</p>
-      <p class="assistant-note"><button id="ai-settings-open" class="hybrid-settings-open" type="button" disabled>Set up on-device AI</button></p>
-      <p id="assistant-status" role="status">Preparing the assistant…</p>
+      <p class="assistant-note town-ai-setup"><button id="ai-settings-open" class="hybrid-settings-open" type="button" disabled>Set up on-device AI</button></p>
+      <section class="town-save" aria-labelledby="town-save-heading">
+        <div>
+          <h3 id="town-save-heading">Use the guide offline</h3>
+          <p>Save Nakazakicho over Wi-Fi or mobile data before you head out. If you’re offline or the network is too busy to load the guide, your saved map and shop details open here.</p>
+        </div>
+        <div class="town-save-actions">
+          <a id="town-open" href="/saved/nakazaki/" hidden>Open saved town</a>
+          <strong id="town-saved-status" hidden>Saved</strong>
+          <button type="button" id="town-download">Download Nakazakicho</button>
+        </div>
+      </section>
       <div id="shop-error" class="shop-error" role="alert" hidden>
         <p id="shop-error-text"></p>
         <a href="#registered-shops">Browse shops</a>
@@ -64,6 +75,7 @@
         <iframe id="shop-page-frame" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin"></iframe>
       </aside>
       </div>
+      <p id="assistant-status" role="status">Preparing the assistant…</p>
     </section>
     <section id="registered-shops" aria-labelledby="shops-heading">
       <div class="section-heading"><h2 id="shops-heading">Local shops</h2></div>

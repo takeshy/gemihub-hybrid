@@ -13,8 +13,10 @@
   "dependencies": {
     "firebase": "13.4.0",
     "googleapis": "171.3.0",
+    "maplibre-gl": "5.24.1",
     "parse5": "^8.0.0",
     "playwright": "^1.63.0",
+    "pmtiles": "4.5.0",
     "postcss": "^8.5.28",
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -23,7 +25,7 @@
   "scripts": {
     "build": "npm run build:finder && npm run build:admin && npm run build:shop",
     "build:hybrid": "node scripts/build-hybrid.mjs",
-    "build:finder": "npm run build:hybrid && node --import tsx scripts/hybrid-registry.mjs && node scripts/build.mjs",
+    "build:finder": "npm run build:hybrid && node --import tsx scripts/hybrid-registry.mjs && node scripts/build.mjs && node scripts/build-town-pack.mjs",
     "build:shop": "npm run build:hybrid && npm run build --workspace @gemihub/shop",
     "admin": "npm run build:admin && node --env-file-if-exists=.env admin/server.mjs",
     "check": "npm run check:finder && npm run check:admin && npm run check:shop",

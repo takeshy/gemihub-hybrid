@@ -779,3 +779,49 @@ body[data-shop-view="open"] #shop-page-status[data-state="loaded"] ~ .shop-page-
   background: #f7fbf8;
   font-weight: 650;
 }
+
+.town-ai-setup { margin-bottom: .25rem; }
+.town-ai-setup + .hybrid-usage-note {
+  margin: 0;
+  font-size: .875rem;
+  color: var(--muted);
+}
+.town-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .7rem 1.5rem;
+  margin: .75rem 0 1rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+}
+.town-save > :first-child { flex: 1 1 30rem; }
+.town-save h3 { margin: 0; color: var(--accent); font-size: 1.1rem; }
+.town-save p { margin: .2rem 0 0; color: var(--muted); font-size: .875rem; }
+.town-save-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .7rem; font-size: .875rem; }
+.town-save-actions > :is(button, a) {
+  padding: .5rem .8rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--accent);
+  font-weight: 600;
+}
+.town-save-actions > :is(button, a):hover { background: var(--paper); }
+.town-save-actions #town-open {
+  color: white;
+  background: var(--accent);
+  text-decoration: none;
+}
+.town-save-actions #town-open:hover { background: #194637; }
+#town-open:not([hidden]) ~ #town-download, .town-save-actions #remove {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.town-save-actions strong { color: var(--muted); }
+.hybrid-usage-note .cloud-call-limit { display: block; margin-top: .25rem; }
+.town-ai-setup + .hybrid-usage-note { max-width: 78ch; }
+.town-download-dialog button { font: inherit; padding: .55rem .9rem; cursor: pointer; }
+.town-download-dialog { max-width: min(29rem, 90vw); padding: 1.5rem; border: 1px solid #999; border-radius: .75rem; }
+.town-download-dialog::backdrop { background: #18221cb3; }

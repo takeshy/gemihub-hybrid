@@ -5,6 +5,8 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { address } from "./hybrid-neighborhood.mjs";
+import { livePack } from "./town-pack.mjs";
+import { savedHomepage } from "./town-home.mjs";
 import { createTownMcpHandler } from "./town-mcp.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const site = resolve(root, "site");
@@ -100,6 +102,8 @@ function storefrontFacts(slug) {
   });
 }
 const townMcp = createTownMcpHandler({ siteDir: publishedSite, factsDir: site, deployedOrigin, publicOrigin, storefrontFacts });
+const servePack = livePack(JSON.parse(await readFile(resolve(site, "town-pack/manifest.json"))), townMcp.publishedShops,
+  town ? () => savedHomepage(site, publishedSite) : undefined);
 const townAssets = new Set(["index.html", "shops.json", "chat-documents.json", "links.json", ...rewritten,
   "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json", "bridge/agent-manifest.json", "bridge/action-bridge.html"]);
 function forward(req, res, port, target = publicOrigin) {
@@ -120,6 +124,7 @@ const server = createServer(async (req, res) => {
       if (!town) { res.writeHead(503, { "Cache-Control": "no-store" }); res.end("Shop building is awaiting setup."); return; }
       return forward(req, res, town.shopPort, builderOrigin);
     }
+    if (path.startsWith("/town-pack/") && await servePack(req, res, url)) return;
     if (path === "/api/mcp") { await townMcp(req, res); return; }
     if (path === "/shop-public-facts.json" && ["GET", "HEAD"].includes(req.method)) {
       const body = JSON.stringify(await townMcp.publishedFacts(), null, 2) + "\n";
@@ -146,7 +151,7 @@ const server = createServer(async (req, res) => {
       if (ownerLogin || shopManagement) return forward(req, res, town.shopPort);
     }
     if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405); res.end(); return; }
-    const relative = decodeURIComponent(path === "/" ? "index.html" : path === "/judge" ? "judge.html" : path.slice(1));
+    const relative = decodeURIComponent(path === "/" ? "index.html" : path === "/judge" ? "judge.html" : path === "/saved/nakazaki/" ? "saved/nakazaki/index.html" : path.slice(1));
     if (relative.split(/[\\/]/).some(part => part.startsWith(".") && part !== ".well-known") || /(?:llm-relay|ai-setup)\.js$/.test(relative)) {
       res.writeHead(404); res.end(); return;
     }

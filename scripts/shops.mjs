@@ -1,7 +1,9 @@
 import { parseExternalAgent } from "../site/runtime/kernel.js";
 import { safeName } from "../site/runtime/runner.js";
 
-export const SHOP_FIELDS = ["id", "name", "area", "cuisine", "industry", "pageUrl", "networkUrl", "description", "address", "reservationEnabled", "reservationUrl"];
+import { demoCoordinates } from "./hybrid-neighborhood.mjs";
+
+export const SHOP_FIELDS = ["id", "name", "area", "cuisine", "industry", "pageUrl", "networkUrl", "description", "address", "coordinates", "reservationEnabled", "reservationUrl"];
 
 export function validateShops(config, { production = false } = {}) {
   if (config?.version !== 1 || !Array.isArray(config.shops)) throw new Error("shops.json: version:1 と shops の配列が必要です。");
@@ -31,6 +33,11 @@ export function validateShops(config, { production = false } = {}) {
     });
     if (urls.some(url => url.origin !== urls[0].origin)) throw new Error("店ページ・予約ページ・ネットワークは同じオリジンにしてください。");
     const result = Object.fromEntries(SHOP_FIELDS.filter(key => Object.hasOwn(shop, key)).map(key => [key, shop[key]]));
+    const pin = shop.coordinates ?? demoCoordinates(shop);
+    if (pin !== undefined) {
+      if (!Array.isArray(pin) || pin.length !== 2 || !pin.every(Number.isFinite) || Math.abs(pin[0]) > 180 || Math.abs(pin[1]) > 90) throw new Error("Invalid published coordinates");
+      result.coordinates = pin;
+    }
     if (shop.networkUrl) {
       const tool = safeName(parseExternalAgent(shop.networkUrl, urls[0].origin).agentName);
       if (tools.has(tool) || tool.startsWith("website_")) throw new Error(`ネットワークのツール名が衝突します: ${tool}`);
