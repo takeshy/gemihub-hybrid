@@ -11,11 +11,14 @@ try {
   for (const path of ["/", "/s/akari/"]) {
     const page = await browser.newPage();
     const external = [];
-    await page.route("**/*", route => {
+    let holdCloud = false;
+    await page.route("**/*", async route => {
       const url = new URL(route.request().url());
       if (url.origin === base.origin) return route.continue();
       external.push(url.hostname);
-      return route.abort("internetdisconnected");
+      // Hold the failing request long enough to confirm an action inside the same turn.
+      if (holdCloud) await new Promise(resolve => setTimeout(resolve, 3000));
+      return route.abort("internetdisconnected").catch(() => {});
     });
     await page.addInitScript(() => { window.LanguageModel = undefined; });
     await page.goto(new URL(path, base).href);
@@ -40,7 +43,24 @@ try {
     assert.equal(await page.locator("#ns-msgs .ns-msg.user").last().textContent(), question, "Send again resends the same message");
     await page.locator("#ns-msgs .ns-msg.bot", { hasText: "⚠️" }).nth(1).waitFor({ timeout: 60000 });
     assert.equal(await page.locator("#ns-msgs .hybrid-retry").count(), 1, "only the latest failure offers a retry");
-    console.log(`ok ${path}: failure kept the message and Send again resent it`);
+    // After a confirmed action (such as a booking) a failed turn must not offer a one-click resend.
+    const failures = await page.locator("#ns-msgs .ns-msg.bot", { hasText: "⚠️" }).count();
+    holdCloud = true;
+    await input.fill(question);
+    await page.locator("#ns-send:not([disabled])").click();
+    await page.waitForFunction(() => document.querySelector(".ns-inputbar")?.dataset.turnActive === "true");
+    const confirmed = await page.evaluate(async () => {
+      const { AssistantMount } = await import(location.pathname.startsWith("/s/") ? "/s/akari/agent/site.js" : "/site.js");
+      AssistantMount.defaultReview = async () => true;
+      return AssistantMount.engine.onActionConfirm([{ action: "fixture_booking", origin: "https://fixture.example",
+        effect: "irreversible", arguments: {} }]);
+    });
+    assert.equal(confirmed, true);
+    const afterAction = page.locator("#ns-msgs .ns-msg.bot", { hasText: "⚠️" }).nth(failures);
+    await afterAction.waitFor({ timeout: 60000 });
+    await afterAction.locator(".hybrid-retry-note").waitFor();
+    assert.equal(await afterAction.locator(".hybrid-retry").count(), 0, "no resend after a confirmed action");
+    console.log(`ok ${path}: failure kept the message and Send again resent it; none after a confirmed action`);
     await page.close();
   }
 } finally { await browser.close(); }

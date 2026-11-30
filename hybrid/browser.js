@@ -353,11 +353,28 @@ export function mountHybridControls(engine, connection) {
   };
   // A failed turn keeps the visitor's message in its bubble. When neither the cloud nor the
   // device model could answer (offline, quota, timeout), offer to send that same message again.
+  // A booking or other confirmed action may already have run before the turn failed:
+  // resending the message could repeat it, so that turn gets a note instead of a retry.
+  let actionConfirmed = false;
+  const confirmAction = engine.onActionConfirm;
+  if (typeof confirmAction === "function") engine.onActionConfirm = async (...args) => {
+    const approved = await confirmAction.apply(engine, args);
+    if (approved) actionConfirmed = true;
+    return approved;
+  };
   const addRetry = bubble => {
     const users = [...messages.querySelectorAll(".ns-msg.user")]
       .filter(user => user.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING);
     const text = users.at(-1)?.textContent?.trim();
-    if (!text || bubble.querySelector(".hybrid-retry")) return;
+    if (!text || bubble.querySelector(".hybrid-retry, .hybrid-retry-note")) return;
+    if (actionConfirmed) {
+      const note = document.createElement("p");
+      note.className = "hybrid-retry-note";
+      note.textContent = label("確認した操作（予約など）は完了している可能性があります。送り直す前に、予約状況やお店のページを確認してください。",
+        "A confirmed action, such as a booking, may already have completed. Check your booking or the shop page before sending again.");
+      bubble.append(note);
+      return;
+    }
     const retry = document.createElement("button");
     retry.type = "button"; retry.className = "hybrid-retry";
     retry.textContent = label("もう一度送る", "Send again");
@@ -383,6 +400,7 @@ export function mountHybridControls(engine, connection) {
         if (!(node instanceof Element) || !node.matches(".ns-msg") || node.closest("#ns-msgs") !== messages) continue;
         if (node.matches(".user")) {
           pendingLabel = null;
+          actionConfirmed = false;
           clearPreview();
           // An older failure's retry would resend a message the conversation has moved past.
           for (const stale of messages.querySelectorAll(".hybrid-retry")) stale.remove();
