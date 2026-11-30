@@ -91,6 +91,12 @@ test("each demo restaurant publishes its editable theme, managed photo and curre
     }
     assert.ok(home.slice(home.indexOf("<body")).includes("Updated menu item"));
     assert.ok(booking.includes('id="reserve-form"'));
+    for (const path of ["", "reserve", "blogs", "announcements"]) {
+      const html = build.pages[storefrontFile(path, false, "en")];
+      const nav = html.match(/<nav class="public-nav">([\s\S]*?)<\/nav>/)![1];
+      assert.equal(nav.match(/aria-current=/g)?.length, 1);
+      assert.ok(nav.includes(`class="active" aria-current="page" href="/s/${shop.slug}${path ? "/" + path : ""}?lang=en"`));
+    }
   }
 });
 

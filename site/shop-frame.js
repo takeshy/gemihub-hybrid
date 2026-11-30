@@ -57,10 +57,6 @@ export class ShopFrame {
       if (this.shop) this.storage?.setItem(STORAGE_KEY, JSON.stringify({ id: this.shop.id, target: this.target }));
       else this.storage?.removeItem(STORAGE_KEY);
     } catch { /* Optional storage. */ }
-    const url = new URL(location.href);
-    if (this.shop) { url.searchParams.set("shop", this.shop.id); url.searchParams.set("view", this.target); }
-    else { url.searchParams.delete("shop"); url.searchParams.delete("view"); }
-    history.replaceState(null, "", url.pathname + url.search + url.hash);
   }
   remembered() {
     try {
@@ -94,12 +90,19 @@ export class ShopFrame {
     this.element("shop-error").hidden = true;
     const framed = this.getPage().framedShopUrl(shop.id, target, courseId);
     this.conditions = framed.conditions;
+    const url = new URL(location.href);
+    const fromGuide = !url.searchParams.has("shop");
+    url.searchParams.set("shop", id);
+    url.searchParams.set("view", target);
+    const guideKey = fromGuide ? window.navigation?.currentEntry?.key : history.state?.shopFrame?.guideKey;
+    const state = { ...history.state, shopFrame: { guideKey, courseId } };
+    if (fromGuide) history.pushState(state, "", url);
+    else history.replaceState(state, "", url);
     const previous = this.element("shop-page-frame");
     const frame = previous.cloneNode(false);
-    frame.removeAttribute("src");
-    previous.replaceWith(frame);
     frame.title = `${shop.name} — ${target === "reserve" ? "Booking" : "Shop page"}`;
     frame.src = framed.url;
+    previous.replaceWith(frame);
     this.element("shop-page-newtab").href = framed.url;
     const status = this.element("shop-page-status");
     status.dataset.state = "loading";
@@ -129,6 +132,21 @@ export class ShopFrame {
     this.render();
     this.previousFocus?.focus({ preventScroll: true });
     scrollTo(0, this.previousScroll || 0);
+    if (requestedShop(location.search)) {
+      // The iframe can have its own booking-page history. Return to the
+      // top-level guide entry even when it is several browser steps back.
+      const key = history.state?.shopFrame?.guideKey;
+      if (key && window.navigation?.entries().some(entry => entry.key === key)) {
+        window.navigation.traverseTo(key).finished.catch(() => { if (!this.shop) this.clearShopUrl(); });
+      } else this.clearShopUrl();
+    }
+  }
+  clearShopUrl() {
+    const url = new URL(location.href);
+    url.searchParams.delete("shop");
+    url.searchParams.delete("view");
+    const { shopFrame, ...state } = history.state || {};
+    history.replaceState(state, "", url);
   }
   endRelay({ keepVoice = false } = {}) {
     if (!keepVoice && this.voicePending) { this.voicePending.reject(new Error("お店の音声会話を終了しました。")); this.voicePending = null; }
@@ -185,16 +203,29 @@ export class ShopFrame {
     this.element("shop-close").addEventListener("click", () => this.close());
     window.addEventListener("message", event => this.onMessage(event));
     window.addEventListener("pagehide", () => this.endRelay());
+    window.addEventListener("popstate", () => this.restoreLocation());
+    // Reloading a shop can make Back load the guide as a fresh document.
+    // On history traversal the destination URL takes priority over tab storage.
+    const traversing = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+    this.restoreLocation(traversing ? null : this.remembered());
+    this.render();
+  }
+  restoreLocation(saved = null) {
     const requested = requestedShop(location.search);
-    const saved = this.remembered();
     if (requested === undefined) {
+      this.close();
       this.showError("The shop link is invalid. Choose a shop from the directory.");
+      this.clearShopUrl();
       this.remember();
     } else {
       const id = requested || saved?.id;
-      const target = new URLSearchParams(location.search).get("view") || saved?.target || "shop";
-      if (id && !this.open(id, { target }).ok) this.remember();
+      const target = new URLSearchParams(location.search).get("view") || (!requested && saved?.target) || "shop";
+      if (!id) this.close();
+      else if ((id !== this.shop?.id || target !== this.target) && !this.open(id, { target, courseId: history.state?.shopFrame?.courseId }).ok) {
+        this.clearShopUrl();
+        this.close();
+        this.remember();
+      }
     }
-    this.render();
   }
 }

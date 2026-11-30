@@ -25,12 +25,14 @@ export function staticViewPath(view: StaticStorefrontView) {
 }
 const link = (path: string) => `${path}${path.includes("?") ? "&" : "?"}lang=${getLocale()}`;
 
-function Navigation({ config: c, base }: { config: ShopConfig; base: string }) {
+function Navigation({ config: c, base, view }: { config: ShopConfig; base: string; view: StaticStorefrontView }) {
+  const selectedHref = "/" + (view.kind === "article" ? view.post.category : staticViewPath(view));
   return <nav className="public-nav">
     {navigationItems(c).map(item => {
       const home = base || "/";
       const href = item.href === "/" ? home : item.href.startsWith("/?") ? `${home}${item.href.slice(1)}` : `${base}${item.href}`;
-      return <a key={item.href} href={link(href)}>{item.label}</a>;
+      const selected = item.href === selectedHref;
+      return <a key={item.href} className={selected ? "active" : undefined} aria-current={selected ? (view.kind === "article" ? "location" : "page") : undefined} href={link(href)}>{item.label}</a>;
     })}
   </nav>;
 }
@@ -59,7 +61,7 @@ export function StaticStorefront({ config: c, view, base, provisional = false, i
     <LanguageLinks href={`${base}${path ? `/${path}` : ""}`} />
     <main><div className={`public-shop accent-${c.appearance?.accent || "sage"} layout-${c.appearance?.layout || "standard"}${hasThemeFrame(c.appearance?.theme) ? " custom-theme" : ""}`}>
       {provisional && <div className="preview-banner">{tr("仮公開中 · このページを用意したGoogleアカウントでログインした本人だけが表示できます。")}</div>}
-      <SiteHeader config={c} resolvedImages={resolved}><Navigation config={c} base={base} /></SiteHeader>
+      <SiteHeader config={c} resolvedImages={resolved}><Navigation config={c} base={base} view={view} /></SiteHeader>
       <ThemeBody config={c} resolvedImages={resolved}>{!informationOnly && c.industry !== "restaurant" && <section className="public-auth"><a className="button primary" href={`${link(`${base || "/"}?pane=mine`)}#email-login`}>{tr("会員登録・ログイン")}</a></section>}{content}</ThemeBody>
       <SiteFooter config={c} resolvedImages={resolved} />
     </div></main>

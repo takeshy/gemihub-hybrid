@@ -65,7 +65,7 @@ const headerCss = `
   .photo figcaption { position: absolute; right: .7rem; bottom: .7rem; padding: .12rem .5rem; font-size: .72rem; color: #fff; background: #261d18dd; }
   .public-nav { justify-content: center; align-items: center; gap: .25rem 1rem; margin: 0; padding: .55rem 0; border-block: 1px solid var(--line); }
   .public-nav a { color: inherit; font-size: .95rem; padding: .6em .9em; }
-  .public-nav a[href*="/reserve"] { color: white; background: var(--green); border-radius: .25rem; }
+  .public-nav .active { color: white; background: var(--green); border-radius: .25rem; border-bottom-color: var(--green); }
 `;
 const about = {
   html: `<div class="dining menu-and-hours">
