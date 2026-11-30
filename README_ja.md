@@ -79,7 +79,7 @@ flowchart LR
 
 運営用Googleアカウントで `/judge/admin/` にログインし、**Town guides → Choose a town → Add a new town** を選びます。街の表示名と固定ID（例 `tenma`）を入力し、地名入りのOSMラスター地図（PMTiles v3）をアップロードします。公開済みのお店にチェックを付けて **Publish town guide** を押すと、その場で街案内にリンクが追加されます。実在店にピンを付けるには、店舗の編集画面で緯度と経度を登録します。
 
-公開URLは `/?town=tenma`、保存版は `/saved/tenma/` です。中崎町には従来どおり `/` と `/saved/nakazaki/` でアクセスできます。来訪者は街ごとに保存・更新・削除でき、Nanoも開いている街の保存情報を使います。
+公開URLは `/?town=tenma`、保存版は `/saved/tenma/` です。トップの `/` には全店舗が表示されます。中崎町を選ぶと `/?town=nakazaki` が開き、保存版には従来どおり `/saved/nakazaki/` でアクセスできます。来訪者は街ごとに保存・更新・削除でき、Nanoも開いている街の保存情報を使います。
 
 [地図の生成と検証手順](offline/README.md)
 

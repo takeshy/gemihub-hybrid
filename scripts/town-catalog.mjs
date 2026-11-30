@@ -74,6 +74,7 @@ export function townCatalog(root) {
     await checkSize(area);
     if (bytes) await atomicWrite(mapPath(area.id, area.map.sha256), bytes);
     await atomicWrite(join(dir, area.id + ".json"), JSON.stringify(area));
+    if (area.map?.sha256 === previous?.map?.sha256) return area;
     // Keep the current map and the one just replaced (for downloads already in progress); drop the rest.
     const keep = new Set([area.map?.sha256, previous?.map?.sha256].filter(Boolean).map(hash => hash + ".pmtiles"));
     // The revision is already committed, so a failed cleanup must not report the publish as failed.

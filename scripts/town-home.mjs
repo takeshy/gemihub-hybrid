@@ -2,10 +2,10 @@
 // only the interactive slots that ordinarily start online services.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultTown, downloadTownLabel, townPaths } from "../site/town-area.js";
+import { defaultTown, downloadTownLabel, townDownloadLanguage, townPaths } from "../site/town-area.js";
 import { parse, parseFragment, serialize } from "parse5";
 
-const attr = (node, key) => node.attrs?.find(a => a.name === key)?.value;
+const attr = (node, key) => node?.attrs?.find(a => a.name === key)?.value;
 function* descendants(node) {
   for (const child of node.childNodes || []) {
     yield child;
@@ -28,16 +28,17 @@ function setAttr(node, name, value) {
 
 // Render the town selection into the online document. Opening a page does not fetch pack metadata.
 export function publicTownHomepage(html, area, towns) {
-  if (area.revision === "initial" && towns.length === 1) return html;
+  if (area.revision === "initial" && towns.length === 1 && !area.shopIds) return html;
   const doc = parse(html);
   const nodes = [...descendants(doc)];
   const id = key => nodes.find(n => attr(n, "id") === key);
   const button = id("town-download");
   const box = nodes.find(n => classes(n).includes("town-save"));
   const {savedPath} = townPaths(area.id);
-  const english = /^en(?:-|$)/i.test(attr(nodes.find(n => n.tagName === "html"), "lang") || "");
+  let languageNode = button;
+  while (languageNode && attr(languageNode, "lang") === undefined) languageNode = languageNode.parentNode;
   setAttr(button, "data-town-name", area.name);
-  setText(button, downloadTownLabel(area.name, english ? "en" : "ja"));
+  setText(button, downloadTownLabel(area.name, townDownloadLanguage(attr(languageNode, "lang"))));
   setAttr(id("town-open"), "href", savedPath);
   if (area.shopIds) setAttr(nodes.find(n => n.tagName === "body"), "data-town-shops", JSON.stringify(area.shopIds));
   if (area.id !== defaultTown.id || area.name !== defaultTown.name) {
@@ -51,7 +52,7 @@ export function publicTownHomepage(html, area, towns) {
     for (const item of towns) {
       const link = parseFragment("<a></a>").childNodes[0];
       setAttr(link, "href", townPaths(item.id).home);
-      if (item.id === area.id) setAttr(link, "aria-current", "page");
+      if (area.shopIds && item.id === area.id) setAttr(link, "aria-current", "page");
       setText(link, item.name);
       nav.childNodes.push(link);
     }

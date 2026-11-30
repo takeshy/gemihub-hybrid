@@ -44,11 +44,16 @@ test("stray catalog files are ignored and replaced maps are pruned", async t => 
   const shops = [{ id: "one", pageUrl: "https://example.com/" }];
   let area = await catalog.publish({ id:"second", name:"Second", revision:null, shopIds:["one"], mapBase64:bytes.toString("base64") }, shops, async () => {});
   const first = area.map.sha256;
-  // Two further uploads: the current and the one it replaced remain, the oldest is removed.
-  for (const tail of [Buffer.from([0]), Buffer.from([1])]) {
-    area = await catalog.publish({ id:"second", name:"Second", revision:area.revision, shopIds:["one"],
-      mapBase64:Buffer.concat([bytes, tail]).toString("base64") }, shops, async () => {});
+  async function republish(map, shopIds = []) {
+    area = await catalog.publish({ id:"second", name:"Second", revision:area.revision, shopIds,
+      mapBase64:map?.toString("base64") }, shops, async () => {});
   }
+  const second = Buffer.concat([bytes, Buffer.from([0])]);
+  await republish(second, ["one"]);
+  await republish(); // Edit only the shop selection.
+  await republish(second); // Upload the same map again.
+  assert.deepEqual(await readFile(catalog.mapPath("second", first)), bytes);
+  await republish(Buffer.concat([bytes, Buffer.from([1])]));
   const maps = await readdir(join(dir, "admin/offline-towns/second"));
   assert.equal(maps.length, 2);
   assert.ok(!maps.includes(first + ".pmtiles"));
@@ -63,6 +68,8 @@ test("the public homepage keeps working when an edited layout dropped the downlo
   assert.match(html, /data-town-shops/);
   const label = publicTownHomepage('<!doctype html><html lang="ja"><head><title>x</title></head><body><div class="town-save"><p>x</p><button id="town-download"></button><a id="town-open"></a></div></body></html>', towns[1], towns);
   assert.match(label, /Secondをダウンロード/);
+  const template = await readFile(new URL("../src/finder-page.html", import.meta.url), "utf8");
+  assert.match(publicTownHomepage(template, towns[1], towns), /id="town-download"[^>]*>Download Second</);
 });
 
 test("the main guide keeps the full directory and survives a broken town catalog", async t => {
@@ -86,7 +93,15 @@ test("the main guide keeps the full directory and survives a broken town catalog
   assert.equal(main.status, 200);
   assert.doesNotMatch(main.body, /data-town-shops/);
   assert.match(main.body, /town-links/);
-  assert.match((await get("/?town=nakazaki")).body, /data-town-shops="\[&quot;near&quot;\]"/);
+  const second = await get("/?town=second");
+  const link = second.body.match(/<a href="([^"]+)">Nakazakicho<\/a>/)[1];
+  assert.equal(link, "/?town=nakazaki");
+  assert.match((await get(link)).body, /data-town-shops="\[&quot;near&quot;\]"/);
+  towns.pop();
+  assert.match((await get(link)).body, /data-town-shops="\[&quot;near&quot;\]"/);
+  towns[0] = {};
+  assert.deepEqual(await get("/"), { status:200, body:await readFile(join(dir, "index.html"), "utf8") });
+  assert.equal((await get(link)).status, 404);
   broken = true;
   const fallback = await get("/");
   assert.equal(fallback.status, 200);

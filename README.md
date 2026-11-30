@@ -148,7 +148,7 @@ In **Ask the town guide**, select **Download Nakazakicho** over Wi-Fi or mobile 
 
 Sign in to `/judge/admin/` with the operator Google account. Under **Town guides → Choose a town → Add a new town**, enter the display name and permanent ID (for example, `tenma`). Upload a labelled, OpenStreetMap-derived raster PMTiles v3 file, select the published shops to include, and choose **Publish town guide**. To place a shop pin, enter its latitude and longitude in the shop editor.
 
-The public guide appears at `/?town=tenma` and the saved guide at `/saved/tenma/`. Nakazakicho keeps `/` and `/saved/nakazaki/`. Each guide has its own download, updates and removal. On-device questions use the current town’s saved directory.
+The public guide appears at `/?town=tenma` and the saved guide at `/saved/tenma/`. The main guide at `/` lists all shops. Choose Nakazakicho to open `/?town=nakazaki`, or use `/saved/nakazaki/` for its saved guide. Each guide has its own download, updates and removal. On-device questions use the current town’s saved directory.
 
 [Map build and verification](offline/README.md)
 

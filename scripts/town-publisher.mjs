@@ -34,15 +34,18 @@ export function townPublisher({ site, published = site, catalog, publishedShops 
         const towns = await catalog.list();
         const id = url.searchParams.get("town") ?? defaultTown.id;
         const area = towns.find(item => item.id === id);
-        if (!area) return send(404, "text/plain", "Town not found");
+        if (!area) {
+          if (scoped) return send(404, "text/plain", "Town not found");
+          return send(200, "text/html; charset=utf-8", html);
+        }
         // "/" stays the full directory, so shops outside every town and older /?shop= links still resolve.
         // Only an explicit ?town= page narrows the list to that town's shops.
-        if (!scoped) area.shopIds = null;
-        else if (towns.length > 1 && !area.shopIds) {
+        let shopIds = scoped ? area.shopIds : null;
+        if (scoped && !shopIds) {
           const { shops } = JSON.parse(await readFile(join(published, "shops.json"), "utf8"));
-          area.shopIds = JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id);
+          shopIds = JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id);
         }
-        page = publicTownHomepage(html, area, towns);
+        page = publicTownHomepage(html, { ...area, shopIds }, towns);
       } catch (error) {
         // A broken town record or an edited layout must not take the main guide down.
         if (scoped) throw error;

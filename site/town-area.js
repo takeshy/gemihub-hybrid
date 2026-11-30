@@ -7,7 +7,7 @@ export function townPaths(id = defaultTown.id) {
   if (!validTownId(id)) throw new Error("Invalid town ID");
   const original = id === defaultTown.id;
   return {
-    home: original ? "/" : "/?town=" + id,
+    home: "/?town=" + id,
     savedPath: "/saved/" + id + "/",
     packPath: original ? "/town-pack/" : "/town-pack/" + id + "/",
     mapFile: original ? "nakazaki.pmtiles" : "map.pmtiles",
@@ -18,6 +18,10 @@ export function townPaths(id = defaultTown.id) {
 export function pageTown(url) {
   const id = url.pathname.match(/^\/saved\/([^/]+)\//)?.[1] || url.searchParams.get("town");
   return validTownId(id) ? id : defaultTown.id;
+}
+
+export function townDownloadLanguage(lang) {
+  return /^en(?:-|$)/i.test(lang) ? "en" : "ja";
 }
 
 // One wording for a named town's download button, on the server and in the page.

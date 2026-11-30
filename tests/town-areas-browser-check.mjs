@@ -34,6 +34,7 @@ try {
   await operator.goto("http://127.0.0.1:" + admin.address().port + "/judge/admin/");
   const edit = operator.locator("#town-form");
   await operator.locator("#offline-towns").waitFor();
+  assert.equal(await edit.locator("#town-public-link").getAttribute("href"), origin + "/?town=nakazaki");
   await operator.locator("#town-select").selectOption("");
   await edit.locator("[name=townId]").fill("test-walk");
   await edit.locator("[name=townName]").fill("Test Walk");
@@ -94,8 +95,16 @@ try {
   assert.equal(await page.locator("#online").getAttribute("href"), "/?town=test-walk");
   await checkSaved(original, 3);
   await visitors.setOffline(false);
+  const map = await readFile(mapPath);
+  await edit.locator("[name=townMap]").setInputFiles({ name:"updated.pmtiles", mimeType:"application/octet-stream",
+    buffer:Buffer.concat([map, Buffer.from([0])]) });
+  await publish();
   await edit.getByLabel("Trattoria Sole").check();
   await publish();
+  const previousMap = pack.files.find(file => file.name.endsWith(".pmtiles"));
+  const pinned = await fetch(origin + "/town-pack/test-walk/" + previousMap.name + "?v=" + previousMap.sha256);
+  assert.equal(pinned.status, 200);
+  assert.deepEqual(Buffer.from(await pinned.arrayBuffer()), map);
   await download(home, true);
   await visitors.setOffline(true);
   await checkSaved(extra, 2);

@@ -1,6 +1,6 @@
 import { activePack, checkPack, installPack, workerReady } from "./town-storage.js";
 
-import { defaultTown, downloadTownLabel, pageTown, townPaths } from "./town-area.js";
+import { defaultTown, downloadTownLabel, pageTown, townDownloadLanguage, townPaths } from "./town-area.js";
 
 const downloadCopy = {
   ja: {
@@ -54,7 +54,7 @@ const downloadCopy = {
 };
 
 function downloadLanguage(button) {
-  return /^en(?:-|$)/i.test(button.closest("[lang]")?.lang) ? "en" : "ja";
+  return townDownloadLanguage(button.closest("[lang]")?.lang);
 }
 
 export function bindDownload(button, afterSave, town = defaultTown) {
