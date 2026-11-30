@@ -111,13 +111,14 @@ flowchart LR
   F --> M["Town MCP /api/mcp"]
 ```
 
-| Area | Inherited from `gemihub` | Built during #BuildHybridAI 2026 |
+| Area | Existing in `gemihub` | Built during #BuildHybridAI 2026 |
 | --- | --- | --- |
-| Storefront & Booking | Conversational storefront builder, deterministic reservation ledger, shop read-only MCP | Preserved unchanged as the authoritative booking backend |
-| Visitor Text AI | Cloud-only BYOK / server relay | Removed visitor BYOK; added Firebase AI Logic (`hybrid/`) with `PREFER_ON_DEVICE` / `ONLY_IN_CLOUD`, startup availability probe, and streaming |
-| Routing & Slot Preflight | Single cloud agent loop | 3-tier policy engine (`hybrid/policy.js`) with Gemini Nano JSON Schema (`DECISION_SCHEMA`, `BOOKING_PREFLIGHT_SCHEMA`) and Remote Config bounds |
-| Judge UX & Observability | Basic chat panel | Inline per-message inference telemetry pills, one-click verification chips, App Check protection, and diagnostics log |
-| Town Federation | Shop-level read-only MCP | Added public town-guide read-only MCP endpoint (`/api/mcp`) |
+| Storefront & Booking | Conversational storefront builder, deterministic reservation ledger, availability checks, and booking confirmation | Preserved as the authoritative booking backend |
+| Visitor Text AI | — | Firebase AI Logic (`hybrid/`) with `PREFER_ON_DEVICE` / `ONLY_ON_DEVICE` / `ONLY_IN_CLOUD`, startup availability probe, background warm-up, and streaming, with no visitor API key |
+| Routing & Slot Preflight | — | 3-tier policy engine (`hybrid/policy.js`) with Gemini Nano JSON Schema (`DECISION_SCHEMA`, `BOOKING_PREFLIGHT_SCHEMA`), Remote Config bounds, and a per-tab cloud call cap |
+| Judge UX & Observability | — | Inline per-message inference telemetry pills, one-click verification chips, App Check protection, and diagnostics log |
+| Town Federation | — | Town-guide portal, per-shop read-only MCP integration, and the public town-guide read-only MCP endpoint (`/api/mcp`) |
+| Offline Guide | — | Downloadable Nakazakicho pack (`offline/`) with a PMTiles basemap from OpenStreetMap and on-device saved-guide Q&A |
 
 ---
 
