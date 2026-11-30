@@ -144,6 +144,7 @@ npm run dev:demo
 
 | コマンド | 内容 |
 | --- | --- |
+| `npm run seed:hybrid-registry` | 店舗台帳と公開情報を架空の3店舗のデータで上書き |
 | `npm run build` | 親ポータル・管理画面・店舗アプリをビルド |
 | `npm run check` | 型チェック・構成チェックを実行 |
 | `npm test` | 親ポータルおよび店舗アプリのテストを実行 |

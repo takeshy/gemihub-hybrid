@@ -14,13 +14,13 @@ export async function bindSavedNano(shops) {
   const submit = form.querySelector("button");
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const question = field.value.trim();
+    const draft = field.value;
+    const question = draft.trim();
     if (submit.disabled || !question) return;
     submit.disabled = true;
     const message = form.querySelector(".ns-msg.user");
     message.hidden = false;
     message.textContent = question;
-    field.value = "";
     status.textContent = "Checking saved shop details…";
     const frame = document.createElement("iframe");
     const controller = new AbortController();
@@ -43,6 +43,7 @@ export async function bindSavedNano(shops) {
       await Promise.race([ready, abort]);
       const generate = (prompt, schema, language) => frame.contentWindow.generateSavedText(prompt, schema, language, controller.signal);
       const result = await Promise.race([answerSavedQuestion({ question, shops, generate }), abort]);
+      if (field.value === draft) field.value = "";
       status.textContent = (result.usedNano ? "On-device · Gemini Nano · Saved guide\n" : "") + result.text;
     } catch {
       status.textContent = "Couldn’t answer on this device. You can still search your saved shops.";

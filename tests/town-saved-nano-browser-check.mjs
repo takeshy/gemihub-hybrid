@@ -116,10 +116,15 @@ try {
     await context.setOffline(false);
     state = "fail";
     assert.match(await ask("Robata Akariは何時から？"), /Couldn’t answer on this device/);
+    assert.equal(await page.locator("#saved-question").inputValue(), "Robata Akariは何時から？");
+    state = "available";
+    await page.getByRole("button", { name:"Send" }).click();
+    await page.getByText(/On-device · Gemini Nano · Saved guide/).waitFor();
+    assert.equal(await page.locator("#saved-question").inputValue(), "");
     for (state of ["downloadable","downloading","unavailable"]) {
       assert.match(await ask("Robata Akariは何時から？"), /isn’t ready/);
     }
-    assert.deepEqual(calls, ["available","available","fail"]);
+    assert.deepEqual(calls, ["available","available","fail","available"]);
   }
   await page.locator("#query").fill("Italian");
   await page.locator("#count").getByText("1 shop").waitFor();

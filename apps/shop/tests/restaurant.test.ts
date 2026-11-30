@@ -178,10 +178,10 @@ test("seeded shops answer the demo's two questions", async () => {
   assert.doesNotMatch(JSON.stringify([await ask("akari", banquet), await ask("akari", tonight)]), /デモのご予約|seed-guest/);
 });
 
-async function serve(t: { after: (fn: () => void) => void }) {
+async function serve(t: { after: (fn: () => void) => void }, fictionalDemo = false) {
   const store = new Store(":memory:");
   const seeded = await seedRestaurantDemo(store, new Date());
-  const server = createApp(store);
+  const server = createApp({ store, fictionalDemo });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   process.env.APP_ORIGIN = origin;
@@ -231,6 +231,44 @@ test("a reservation takes seats: seats only or with a course, never twice, never
   const akariShop = (await store.list<import("../server/store.ts").Shop>("shop")).find(shop => shop.slug === "akari")!;
   assert.equal((await store.bookings(akariShop.id)).filter(booking => booking.start === at(date, "19:00")).reduce((total, booking) => total + booking.partySize!, 0), 20);
   for (const column of ["partySize", "courseId", "durationMinutes", "dietaryNote"]) assert.ok((exportColumns.bookings as readonly string[]).includes(column));
+});
+
+test("fictional storefront bookings cannot queue or relay visitor details", async t => {
+  const { store, seeded, post, get } = await serve(t, true);
+  assert.equal((await (await get("/s/akari/agent/hybrid-config.json")).json()).demo, true);
+  const previous = process.env.PARENT_MAIL_URL;
+  const previousSecret = process.env.PARENT_INTEGRATION_SECRET;
+  const deliveries: string[] = [];
+  const relay = (await import("node:http")).createServer((req, res) => { deliveries.push(req.url!); res.end(); });
+  await new Promise<void>(resolve => relay.listen(0, "127.0.0.1", resolve));
+  process.env.PARENT_MAIL_URL = `http://127.0.0.1:${(relay.address() as AddressInfo).port}/mail`;
+  process.env.PARENT_INTEGRATION_SECRET = "test-only".repeat(4);
+  t.after(() => {
+    relay.close();
+    if (previous === undefined) delete process.env.PARENT_MAIL_URL; else process.env.PARENT_MAIL_URL = previous;
+    if (previousSecret === undefined) delete process.env.PARENT_INTEGRATION_SECRET; else process.env.PARENT_INTEGRATION_SECRET = previousSecret;
+  });
+  const shop = (await store.list<import("../server/store.ts").Shop>("shop")).find(s => s.slug === "akari")!;
+  const owner = await post("/api/demo-login", { role:"owner", email:shop.owner });
+  const cookie = owner.headers.get("set-cookie")!.split(";")[0];
+  const dashboard = await (await get("/api/workspace", { Cookie:cookie })).json();
+  assert.equal(dashboard.shops.find((s: { id:string }) => s.id === shop.id).mailManagedByOperator, false);
+  const booking = await post("/api/public/akari/bookings", { name: "Test Guest", phone: "09012345678",
+    date: seeded.banquetDate, time: "18:00", partySize: 2 });
+  assert.equal(booking.status, 200, await booking.text());
+  assert.deepEqual((await store.list<{ type: string }>("job")).filter(job => job.type === "mail"), []);
+  assert.deepEqual(deliveries, []);
+
+  // A second backend shares the configured relay, with fictionalDemo explicitly false.
+  const real = await serve(t, false);
+  const ownerLogin = await real.post("/api/demo-login", { role:"owner", email:shop.owner });
+  const realCookie = ownerLogin.headers.get("set-cookie")!.split(";")[0];
+  const workspace = await (await real.get("/api/workspace", { Cookie:realCookie })).json();
+  assert.equal(workspace.shops.find((s: { slug:string }) => s.slug === "akari").mailManagedByOperator, true);
+  const realBooking = await real.post("/api/public/akari/bookings", { name:"Test Guest", phone:"09012345678",
+    date:real.seeded.banquetDate, time:"18:00", partySize:2 });
+  assert.equal(realBooking.status, 200, await realBooking.text());
+  assert.deepEqual(deliveries, ["/mail"]);
 });
 
 test("restaurant guests book without demo mode, membership or a login cookie", async t => {
@@ -409,6 +447,7 @@ test("the public bundle is built by the official script and served with the head
   assert.equal(worker.headers.get("content-security-policy"), "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'");
   assert.equal((await get(`${base}/runtime/index.js`)).status, 200);
   for (const file of ["site.js", "ai-connection.js", "reservation-actions.js", "reserve-page.js", "review-dialog.js", "hybrid.bundle.js", "hybrid-config.json", "hybrid.css", "voice-bridge.js", "voice-turn.js", "assistant.css"]) assert.equal((await get(`${base}/${file}`)).status, 200, file);
+  assert.equal((await (await get(`${base}/hybrid-config.json`)).json()).demo, false);
   const relayWorker = await get(`${base}/llm-relay-sw.js`);
   assert.equal(relayWorker.status, 404);
   const facts = await (await get(`${base}/facts.json`)).json();

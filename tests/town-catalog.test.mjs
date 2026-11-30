@@ -125,8 +125,25 @@ test("a corrupt town record hides only that town and can be republished over", a
   const input = { id:"tenma", name:"Tenma", revision:broken.revision, shopIds:["one"] };
   await assert.rejects(catalog.publish(input, shops, async () => {}), /PMTiles 地図/);
   const bytes = await readFile(new URL("../offline/nakazaki.pmtiles", import.meta.url));
+  const record = { id:"tenma", name:"Tenma", revision:"v1", shopIds:["one"], bounds:[135,34,136,35],
+    map:{ size:bytes.length, sha256:"a".repeat(64) } };
+  for (const invalid of [null, {}, { ...record, id:"other" }, { ...record, bounds:[135,35,136,34] },
+    { ...record, map:null }, { ...record, shopIds:"one" }, { ...record, revision:"unreadable" }]) {
+    await writeFile(join(dir, "admin/offline-towns/tenma.json"), JSON.stringify(invalid));
+    await assert.rejects(catalog.get("tenma"));
+  }
+  assert.deepEqual((await catalog.list()).map(area => area.id), ["nakazaki"]);
+  assert.equal((await catalog.list({ includeBroken:true }))[1].revision, broken.revision);
+  const legacy = { ...record, bounds:(await catalog.get("nakazaki")).bounds, shopIds:["Shop_二"], map:null };
+  const path = join(dir, "admin/offline-towns/tenma.json");
+  await writeFile(path, JSON.stringify(legacy));
+  assert.deepEqual(await catalog.get("tenma"), legacy);
+  assert.equal((await catalog.list())[1].name, "Tenma");
+  await writeFile(path, "{}");
   const repaired = await catalog.publish({ ...input, mapBase64: bytes.toString("base64") }, shops, async () => {});
   assert.deepEqual(await catalog.get("tenma"), repaired);
+  await writeFile(path, JSON.stringify({ ...repaired, map:{ sha256:repaired.map.sha256 } }));
+  assert.deepEqual(await catalog.get("tenma"), repaired, "recover a missing size from the published map");
 });
 
 test("republishing a town with its computed selection keeps it on the area rule", async t => {

@@ -7,7 +7,36 @@ const base = new URL(process.env.FINDER_URL || "http://localhost:8088");
 assert.ok(["localhost", "127.0.0.1"].includes(base.hostname), "Use the local demo");
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 try {
-  for (const [path, initial] of [["/", "available"], ["/", "downloadable"], ["/s/akari/", "downloadable"], ["/", "unsupported"]]) {
+  // Preserve the already activated Remote Config value across an offline startup.
+  const cached = await browser.newPage();
+  await cached.route("**/*", route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
+  await cached.goto(new URL("/hybrid-config.json", base).href);
+  const enabled = await cached.evaluate(async () => {
+    const config = await (await fetch("/hybrid-config.json")).json();
+    const request = indexedDB.open("firebase_remote_config", 1);
+    await new Promise((resolve, reject) => {
+      request.onupgradeneeded = () => request.result.createObjectStore("app_namespace_store", { keyPath: "compositeKey" });
+      request.onsuccess = resolve;
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = request.result.transaction("app_namespace_store", "readwrite");
+    transaction.objectStore("app_namespace_store").put({
+      compositeKey: [config.firebase.appId, "gemihub-hybrid", "firebase", "active_config"].join(),
+      value: { hybrid_enabled: "false" },
+    });
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+    });
+    request.result.close();
+    const { HybridInference } = await import("/hybrid.bundle.js");
+    const hybrid = new HybridInference(config);
+    await hybrid.cachedPolicyReady;
+    return hybrid.policy.enabled;
+  });
+  assert.equal(enabled, false);
+  await cached.close();
+  for (const [path, initial] of [["/", "available"], ["/", "downloadable"], ["/s/akari/", "downloadable"], ["/", "unsupported"], ["/s/akari/", "unsupported"]]) {
     const page = await browser.newPage();
     await page.route("**/*", route => new URL(route.request().url()).origin === base.origin
       ? route.continue() : route.abort());
@@ -49,6 +78,17 @@ try {
     assert.equal(await chip.isEnabled(), true);
     const settings = page.locator("#ai-settings-open");
     if (initial === "unsupported") {
+      await page.evaluate(async () => {
+        const { AssistantMount } = await import(location.pathname.startsWith("/s/") ? "/s/akari/agent/site.js" : "/site.js");
+        const engine = AssistantMount.engine;
+        const peer = engine.trace.start("remote_fetch", { peerOrigin:"peer.example", network:"menu" });
+        engine.trace.end(peer, { brand:"Fixture Bistro" });
+        const call = engine.trace.start("model_call", { model:"fixture-model", routerHost:"router.example" });
+        engine.trace.end(call, { mock:true, verifiedReal:false });
+      });
+      assert.match(await page.locator("#ns-rows").textContent(), /MOCK — not a real LLM/);
+      await page.getByText("LLM ROUTING ERROR — peer used mock", { exact:true }).waitFor();
+      assert.match(await page.locator("#agent-app").textContent(), /Fixture Bistro/);
       assert.equal(await page.evaluate(() => window.deviceLoadStarts), 0);
       await page.close();
       continue;
@@ -60,13 +100,23 @@ try {
       await page.locator(".hybrid-controls button").click();
     }
     await page.waitForFunction(() => typeof window.finishDeviceLoad === "function");
-    await page.evaluate(() => window.finishDeviceLoad());
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      window.finishDeviceLoad();
+    });
     await page.waitForFunction(() => document.querySelector("#ns-send")?.disabled === false);
     assert.equal(await chip.isDisabled(), false);
     await page.waitForFunction(() => document.querySelector("#ai-settings-open")?.dataset.device === "ready");
     assert.match(await settings.textContent(), /On-device AI ready/);
     if (initial === "downloadable") await page.locator("#ai-setup-close").click();
-    await chip.click();
+    if (initial === "available" && path === "/") {
+      await input.fill("How much is the Winter robata course at Robata Akari?");
+      await send.click();
+      const localAnswer = page.locator('#ns-msgs .ns-msg.bot[data-inference-source="ON_DEVICE"]');
+      await localAnswer.waitFor();
+      assert.match(await localAnswer.textContent(), /published_shop_facts/);
+    } else await chip.click();
     await page.locator("#ns-msgs .ns-msg.user").waitFor();
     await page.close();
   }

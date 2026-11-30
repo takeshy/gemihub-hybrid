@@ -213,6 +213,7 @@ Default local endpoints:
 
 | Command | Description |
 | --- | --- |
+| `npm run seed:hybrid-registry` | Replace the shop registry and public facts with the three fictional shops |
 | `npm run build` | Build the town portal, admin UI, and shop app |
 | `npm run check` | Run type and build checks across workspaces |
 | `npm test` | Run unit tests for both the portal and shop app |

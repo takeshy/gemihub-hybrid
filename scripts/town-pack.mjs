@@ -41,7 +41,7 @@ export function packContents(template, shops, area, home) {
   const bodies = new Map([["shops.json", publicSnapshot(shops, area)]]);
   if (home) bodies.set("index.html", home);
   const files = template.files.map(file => {
-    if (file.name.endsWith(".pmtiles") && area.map) return { name: townPaths(area.id).mapFile, ...area.map };
+    if (file.name.endsWith(".pmtiles")) return { ...file, ...area.map, name: townPaths(area.id).mapFile };
     return bodies.has(file.name) ? fileEntry(file.name, bodies.get(file.name)) : file;
   });
   return { bodies, pack: manifest(files, new Date().toISOString(), area) };

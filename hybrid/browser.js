@@ -1,3 +1,4 @@
+import { installDiagnostics, MAX_TRACE_EVENTS } from "./diagnostics.js";
 import { createDictation, speechRecognitionConstructor } from "./dictation.js";
 import { InferenceMode, InferenceSource } from "firebase/ai";
 import { answerSavedQuestion } from "../offline/nano-answer.js";
@@ -21,7 +22,7 @@ import { cloudRequest, runtimeResponse } from "./messages.js";
 export { HybridInference };
 
 export async function createConnection(configUrl) {
-  const cacheKey = `gemihub-hybrid:config:${configUrl}`;
+  const cacheKey = `gemihub-hybrid:config:v2:${configUrl}`;
   let config;
   try {
     const response = await fetch(configUrl, { signal: AbortSignal.timeout(5000), cache: "no-cache" });
@@ -69,11 +70,17 @@ async function savedFinderAnswer(hybrid, getSavedTown, question, named, signal) 
 }
 
 export function installHybridEngine(engine, connection, { getShops, getFacts, getSavedTown, scope = "finder" } = {}) {
+  installDiagnostics(engine);
   const hybrid = connection.hybrid;
   const signatures = new Map();
+  if (engine.resetHistory) {
+    const reset = engine.resetHistory.bind(engine);
+    engine.resetHistory = () => { signatures.clear(); return reset(); };
+  }
   engine.agentRunner = null; // All model calls use the same adapter, including peers.
   const attach = (compiled, isTop) => {
     compiled.llm.chat = async request => {
+      await hybrid.waitForPolicy?.(request.signal);
       request.signal?.throwIfAborted();
       const users = request.messages.filter(message => message.role === "user");
       const question = users.at(-1)?.content || "";
@@ -140,15 +147,16 @@ export function installHybridEngine(engine, connection, { getShops, getFacts, ge
         // Tier 2: On-device grounded Q&A with streaming for published shop facts.
         if (facts) {
           const prompt = groundedPrompt(question, facts);
-          if (routePolicy({ question, historyCount, task: "single_shop", contextChars: prompt.length }, hybrid.policy).local) {
+          const faq = { task: "single_shop", question, historyCount, products: facts.products,
+            shopName: facts.name, contextChars: prompt.length };
+          if (routePolicy(faq, hybrid.policy).local) {
             const onDelta = request.onContentDelta && ((delta, source) => {
               request.onContentDelta(delta);
               if (scope === "finder" && source === InferenceSource.ON_DEVICE && !request.signal?.aborted) {
                 hybrid.emit({ faqDelta: delta });
               }
             });
-            const generated = await hybrid.generate({ task: "single_shop", question, historyCount,
-              contextChars: prompt.length, prompt, signal: request.signal, onDelta });
+            const generated = await hybrid.generate({ ...faq, prompt, signal: request.signal, onDelta });
             const content = generated.response.text();
             if (!generated.streamed) request.onContentDelta?.(content);
             hybrid.emit({ answer: { ...generated.log, finalAnswer: true } });
@@ -157,13 +165,9 @@ export function installHybridEngine(engine, connection, { getShops, getFacts, ge
         }
       }
       const converted = cloudRequest(request.messages, request.tools || [], signatures);
-      const replyLanguageRule = !/[\u3040-\u30ff\u3400-\u9fff]/.test(question)
-        && (globalThis.document?.documentElement?.lang === "en" || /[A-Za-z]/.test(question))
-        ? "\n\nCRITICAL LANGUAGE RULE: The visitor wrote in English. You MUST write your final reply in English only, even though these instructions or tool outputs contain Japanese."
-        : "\n\nLANGUAGE RULE: Always reply in the same language as the visitor's latest message.";
-      const systemInstruction = converted.systemInstruction
-        ? `${converted.systemInstruction}${replyLanguageRule}`
-        : converted.systemInstruction;
+      const systemInstruction = [converted.systemInstruction,
+        "Reply in the language of the visitor's latest message, even when the tools or instructions use another language. When the visitor writes in English, write the entire final answer in English, translating Japanese tool results. Keep proper names as published. Apply the same language matching for other visitors.",
+        "You may quote a published list price exactly as listed. Never calculate totals, apply options or discounts, or state what a booking will cost. Refer the visitor to the deterministic booking quote."].filter(Boolean).join("\n\n");
       const span = engine.trace.start("firebase_cloud", { parent: request.parentSpan, task: "agent" });
       try {
         const result = await hybrid.generate({ task: "agent", question, request: converted.request,
@@ -241,7 +245,7 @@ function mountDictation({ root, inputBar, hybrid, label, english }) {
   button.addEventListener("click", () => dictation.toggle());
   send.before(button);
   inputBar.after(status);
-  window.addEventListener("pagehide", () => dictation.cancel(), { once: true });
+  window.addEventListener("pagehide", () => dictation.cancel());
   return dictation;
 }
 
@@ -251,10 +255,13 @@ export function mountHybridControls(engine, connection) {
   const english = document.documentElement.lang === "en";
   const label = (ja, en) => english ? en : ja;
   const dialog = document.getElementById("ai-setup-dialog");
+  const isShopPage = document.documentElement.dataset.agentKind === "shop" || /^\/s\//.test(location.pathname);
   if (connection.config.demo) {
     const note = document.createElement("p"); note.className = "hybrid-demo-note"; note.setAttribute("role", "note");
-    note.textContent = label("デモ版：架空のお店です。実際の予約・請求・連絡は行いません。",
-      "Demo only: fictional shops. No real bookings, charges or calls are made.");
+    note.textContent = isShopPage ? label("デモ版：架空のお店です。実際の予約・請求・連絡は行いません。",
+      "This is a fictional shop. No real bookings, charges or calls are made.") : label(
+      "Robata Akari、Trattoria Sole、Canton Ryu は架空の店舗です。この3店舗の予約・請求・連絡はデモです。",
+      "Robata Akari, Trattoria Sole and Canton Ryu are fictional. Bookings, charges and calls at those three shops are simulated.");
     const townSave = document.getElementById("town-download")?.closest(".town-save");
     if (townSave) townSave.after(note);
     else (document.getElementById("assistant-status") || root).before(note);
@@ -290,6 +297,12 @@ export function mountHybridControls(engine, connection) {
   badge.className = "hybrid-badge"; badge.setAttribute("role", "status");
   badge.textContent = label("回答待ち", "Awaiting answer");
   (document.querySelector(".assistant-sidebar-header") || root.querySelector(".ns-header"))?.append(badge);
+  // The storefront hides the runtime header. Keep its routing warnings inside
+  // agent-app so the runtime can still find and update its badge.
+  if (isShopPage) {
+    const routingBadge = root.querySelector(".ns-llmbadge");
+    if (routingBadge) root.prepend(routingBadge);
+  }
   const formatTelemetry = entry => {
     const modelName = entry.model || (entry.source === "ON_DEVICE" ? "Gemini Nano" : hybrid.policy.cloudModel);
     const ms = Number.isFinite(entry.durationMs) ? `${entry.durationMs.toLocaleString()} ms`
@@ -339,6 +352,10 @@ export function mountHybridControls(engine, connection) {
   };
   const labelObserver = new MutationObserver(records => {
     for (const record of records) {
+      if (record.target.id === "ns-rows") {
+        while (record.target.childElementCount > MAX_TRACE_EVENTS) record.target.firstElementChild.remove();
+        continue;
+      }
       if (record.type === "attributes" && inputBar.dataset.turnActive !== "true") clearPreview();
       for (const node of record.addedNodes) {
         if (!(node instanceof Element) || !node.matches(".ns-msg") || node.closest("#ns-msgs") !== messages) continue;
@@ -392,7 +409,6 @@ export function mountHybridControls(engine, connection) {
     if (event.log?.finalAnswer) updateBadge(event.log);
     if (event.answer) updateBadge(event.answer);
   });
-  const isShopPage = document.documentElement.dataset.agentKind === "shop" || /^\/s\//.test(location.pathname);
   const quickPrompts = isShopPage ? [
     { kind: "local", tag: label("⚡ 端末内FAQ", "⚡ Local FAQ"), prompt: label("営業時間とメニューを教えて", "What are your opening hours and menu items?") },
     { kind: "hybrid", tag: label("⚡→☁ 予約プリフライト", "⚡→☁ Hybrid Booking"), prompt: label("金曜日に予約したいです", "I would like to make a reservation for Friday") },
@@ -467,8 +483,9 @@ export function mountHybridControls(engine, connection) {
     const element = document.getElementById(id);
     if (element) element.textContent = document.getElementById("ai-setup-description").textContent;
   }
-  const oldBadge = root.querySelector(".ns-llmbadge");
-  if (oldBadge) oldBadge.remove();
-  window.addEventListener("pagehide", () => { unsubscribe(); labelObserver.disconnect(); }, { once: true });
+
+  window.addEventListener("pagehide", event => {
+    if (!event.persisted) { unsubscribe(); labelObserver.disconnect(); }
+  });
   return { openIfNeeded() {}, hybrid };
 }

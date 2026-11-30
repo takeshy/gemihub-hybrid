@@ -93,7 +93,7 @@ export class AssistantMount {
     // The runtime restores its original placeholder after every turn; keep this page's wording.
     const observer = new MutationObserver(syncControls);
     observer.observe(bar, { attributes: true, attributeFilter: ["data-turn-active"] });
-    window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
+    window.addEventListener("pagehide", event => { if (!event.persisted) observer.disconnect(); });
     syncControls();
     input.setAttribute("aria-label", english ? "Message to the AI" : "AIへのメッセージ");
     const menu = document.createElement("details");

@@ -1,5 +1,5 @@
 // Operator data is separate from the public site. A town revision is committed by one atomic rename.
-import { readFile, readdir, rm } from "node:fs/promises";
+import { readFile, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { bytesToHeader, TileType, Compression, PMTiles } from "pmtiles";
@@ -38,7 +38,28 @@ export function townCatalog(root) {
   let writes = Promise.resolve();
   async function get(id) {
     if (!validTownId(id)) return null;
-    try { return JSON.parse(await readFile(join(dir, id + ".json"), "utf8")); }
+    try {
+      const area = JSON.parse(await readFile(join(dir, id + ".json"), "utf8"));
+      const bounds = area?.bounds;
+      const map = area?.map;
+      // Old selections came directly from the registry. Their IDs are opaque keys.
+      const bundledBounds = defaultTown.bounds.every((coordinate, index) => coordinate === bounds?.[index]);
+      if (map && map.size === undefined && typeof map.sha256 === "string" && /^[0-9a-f]{64}$/.test(map.sha256)) {
+        const binary = await stat(mapPath(id, map.sha256)).catch(error => { if (error.code !== "ENOENT") throw error; });
+        if (binary?.isFile()) map.size = binary.size;
+      }
+      if (area?.id !== id || typeof area.name !== "string" || !area.name.trim() || area.name.length > 80 ||
+          typeof area.revision !== "string" || !area.revision.trim() || area.revision === brokenRevision ||
+          !(area.shopIds === null || Array.isArray(area.shopIds) && area.shopIds.every(shop => typeof shop === "string" && shop.trim())) ||
+          !Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite) ||
+          !(bounds[0] >= -180 && bounds[0] < bounds[2] && bounds[2] <= 180 &&
+            bounds[1] >= -85.05113 && bounds[1] < bounds[3] && bounds[3] <= 85.05113) ||
+          !(map == null && bundledBounds || map && Number.isSafeInteger(map.size) && map.size >= 127 &&
+            typeof map.sha256 === "string" && /^[0-9a-f]{64}$/.test(map.sha256))) {
+        throw Error("街の公開データの形式が不正です。");
+      }
+      return area;
+    }
     catch (error) {
       if (error.code !== "ENOENT") throw error;
       return id === defaultTown.id ? { ...defaultTown, revision: "initial", shopIds: null } : null;

@@ -304,7 +304,7 @@ function redirect(res: ServerResponse, to: string) {
   res.end();
 }
 export function createApp(
-  store = new Store(),
+  backend: Store | { store: Store; fictionalDemo: boolean } = new Store(),
   intelligence: {
     propose: typeof propose;
     proposeArticle: typeof proposeArticle;
@@ -332,6 +332,8 @@ export function createApp(
   platformSend?: PlatformMailer,
   shopObjects?: StorefrontFiles,
 ) {
+  const fictionalDemo = "fictionalDemo" in backend && backend.fictionalDemo === true;
+  const store = "store" in backend ? backend.store : backend;
   const logs = new ShopLogs(store);
   const managedAi = publicAi({ ...(store.memory ? { state: memoryAiState() } : {}) });
   paymentGateway = loggedPaymentGateway(paymentGateway, logs);
@@ -343,11 +345,15 @@ export function createApp(
   const inquiryStorage = (shop: Shop): InquiryFileStorage => async () => ({ files: crmFiles, token: "" });
   const pageFiles = storefrontFiles || (store.memory ? memoryStorefrontFiles(store) : bucketStorefrontFiles());
   const ownerToken = (shop: Shop) => store.ownerToken(shop);
-  const serviceMail = platformSend || platformMailer();
+  // This server also runs beside real storefronts with a shared, live mail relay.
+  const demoMailDisabled = async () => { throw Object.assign(new Error("Email is unavailable in the fictional demo."), { status: 503 }); };
+  const serviceMail = fictionalDemo ? demoMailDisabled : platformSend || platformMailer();
   const ownerLogin = ownerEmailLogin(store, serviceMail, process.env.OWNER_EMAIL_ENTRY_PATH);
-  const mailReady = async (shop: Shop) => !!(platformSend || process.env.PARENT_MAIL_URL || process.env.PLATFORM_GMAIL_REFRESH_TOKEN || await ownerToken(shop));
+  const operatorMailReady = () => !fictionalDemo && !!(platformSend || process.env.PARENT_MAIL_URL || process.env.PLATFORM_GMAIL_REFRESH_TOKEN);
+  const mailReady = async (shop: Shop) => !fictionalDemo && (operatorMailReady() || !!await ownerToken(shop));
   const mailForShop = async (shop: Shop, to: string, subject: string, text: string, cc: string[] = [], attachments: import("./google.ts").MailAttachment[] = []) => {
-    if (platformSend || process.env.PARENT_MAIL_URL || process.env.PLATFORM_GMAIL_REFRESH_TOKEN) return serviceMail(to, subject, text, cc, attachments);
+    if (fictionalDemo) return demoMailDisabled();
+    if (operatorMailReady()) return serviceMail(to, subject, text, cc, attachments);
     const token = await ownerToken(shop);
     if (!token) throw Object.assign(new Error(tr("運営側のGmail送信設定が必要です。")), { status: 503 });
     await sendMail(token, to, subject, text, cc, attachments);
@@ -367,7 +373,7 @@ export function createApp(
       if (shop && !isArchivedShop(shop) && !await operator(user, shop)) logs.activity(shop.id, user.email, "login");
     } catch { console.warn(JSON.stringify({ event: "customer_login_log_failed", shopId: user.shopId })); }
   };
-  const customerEmailLogin = emailLogin(store, loginMailer || (async (shop, to, subject, text) => {
+  const customerEmailLogin = emailLogin(store, fictionalDemo ? demoMailDisabled : loginMailer || (async (shop, to, subject, text) => {
     if (shop.judge) { await enqueue(shop, "mail", { to, subject, body: text }); return; }
     await mailForShop(shop, to, subject, text);
   }));
@@ -689,6 +695,7 @@ export function createApp(
     data: Partial<Job> = {},
     id: string = randomUUID(),
   ) {
+    if (fictionalDemo && type === "mail") return;
     // Judge access never sends mail; the judge menu lists what would have been sent.
     if (shop.judge && type === "mail") {
       if (await store.get("judgeMail", id)) return;
@@ -1098,7 +1105,7 @@ export function createApp(
     if (rate.size > 10000) for (const [id, value] of rate) if (value.until <= now) rate.delete(id);
     return ++entry.n <= limit;
   };
-  const agentic = agenticSite({ bookings: shopId => store.bookings(shopId), allowed: telemetryAllowed });
+  const agentic = agenticSite({ fictionalDemo, bookings: shopId => store.bookings(shopId), allowed: telemetryAllowed });
   const limitTelemetry = (key: string) => {
     if (!telemetryAllowed(key, 240)) fail(429, tr("少し時間をおいてお試しください"));
   };
@@ -2063,7 +2070,7 @@ export function createApp(
               domainConnection,
               domainAddress: process.env.CUSTOM_DOMAIN_ADDRESS || domainSettings?.address || domainConnection?.address || "",
               isOwner: user.email === shop.owner,
-              mailManagedByOperator: !!(platformSend || process.env.PARENT_MAIL_URL || process.env.PLATFORM_GMAIL_REFRESH_TOKEN),
+              mailManagedByOperator: operatorMailReady(),
               bookings: await store.bookings(shop.id),
               paymentCheckouts: (await store.list<Checkout>("checkout")).filter(c => c.shopId === shop.id && ["creating", "awaiting_approval", "capturing", "captured"].includes(c.phase)).map(c => ({ ...checkoutView(c), customer: c.customer, name: c.booking.name })),
               transferListings: transferHistory.filter(item => item.phase === "listed"),

@@ -79,7 +79,7 @@ export function townPublisher({ site, published = site, catalog, publishedShops 
     if (file === mapFile) {
       const hash = url.searchParams.get("v") ?? area.map?.sha256 ?? bundledMap.sha256;
       if (!/^[a-f0-9]{64}$/.test(hash)) return send(404, "text/plain");
-      if (id !== defaultTown.id || hash !== bundledMap.sha256) target = catalog.mapPath(id, hash);
+      target = hash === bundledMap.sha256 ? join(site, "town-pack", bundledMap.name) : catalog.mapPath(id, hash);
     }
     try { return send(200, mime[extname(file)], await readFile(target)); }
     catch (error) { if (error.code !== "ENOENT") throw error; return send(404, "text/plain"); }

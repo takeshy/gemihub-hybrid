@@ -48,10 +48,24 @@ test("tools, deep/dependent history, comparisons and live transactional question
   assert.equal(routePolicy({ question: "コースのメニューを教えて", task: "single_shop" }, policy).local, true);
   for (const question of ["コース料金とメニューを教えて", "冬のコースはいくら？", "How much is the Winter robata course?", "What is the price of warm sake?"])
     assert.deepEqual(routePolicy({ question, task: "single_shop" }, policy), { local: true, reason: "published_shop_facts" }, question);
+  const products = [{ name: "Winter robata course" }, { name: "冬のコース" }];
+  for (const question of ["How much is the Winter robata course?", "冬のコースの値段を教えて"])
+    assert.equal(routePolicy({ question, products }).local, true);
+  for (const question of ["How much is half the Winter robata course?", "冬のコース二皿の値段を教えて"])
+    assert.equal(routePolicy({ question, products }).local, false);
   assert.equal(routePolicy({ question: "ベジタリアン対応はある？", task: "single_shop" }, policy).local, true);
   assert.equal(routePolicy({ question: "What type of business is this?" }, policy).local, true);
   assert.equal(routePolicy({ question: "What kind of store is this?" }, policy).local, true);
   assert.equal(routePolicy({ question: "Where is the shop?", contextChars: 16001 }, policy).local, false);
+});
+
+test("visitor storefront and reservation links stay on the town host", async () => {
+  const { legacyOwnerLink } = await import("../scripts/hybrid-hosts.mjs");
+  const classify = (query, method = "GET") => legacyOwnerLink(new URL("/?shop=akari" + query, "https://hybrid.gemihub.net"), method);
+  assert.equal(classify(""), true);
+  for (const query of ["&view=shop", "&view=reserve", "&guide=1", "&town=nakazaki"])
+    assert.equal(classify(query), false, query);
+  assert.equal(classify("", "POST"), false);
 });
 
 test("routing decisions accept only known shop IDs and the exact schema", () => {
@@ -139,6 +153,105 @@ function engineFixture(options) {
   });
   return { engine, hybrid, calls };
 }
+
+test("booking management and calculated prices skip every local stage", async () => {
+  const { engine, hybrid, calls } = engineFixture({ scope: "shop", getFacts: () => ({ name: "Akari" }) });
+  hybrid.device = "ready";
+  for (const question of ["冬のコースを２人分頼むといくら？", "How much would two Winter robata courses cost?",
+    "What is the price of warm sake with a discount?", "コースに飲み物を追加したらいくら？",
+    "how much is a family meal including drinks?", "冬のコースをふたりで食べたらいくら？",
+    "予約をキャンセルしたい", "予約の時間を変更したい", "Can I reschedule my reservation?"]) {
+    calls.length = 0;
+    await engine.top.llm.chat({ parentSpan: "front", messages: [{ role: "user", content: question }] });
+    assert.deepEqual(calls.map(call => call.task), ["agent"], question);
+  }
+  const peer = await engine._compile("base", {}, {}, { isTop: false });
+  await peer.llm.chat({ messages: [{ role: "user", content: "¿Puedo reservar en 炉端灯?" }] });
+  assert.match(calls.at(-1).systemInstruction, /language of the visitor's latest message/);
+  assert.match(calls.at(-1).systemInstruction, /When the visitor writes in English, write the entire final answer in English, translating Japanese tool results/);
+});
+
+test("named shop list prices allow missing directory products and match published items when present", async () => {
+  const question = "How much is the Winter robata course at Robata Akari?";
+  for (const products of [undefined, [], [{ name: "Winter robata course", price: 5000, currency: "JPY" }]]) {
+    const { engine, calls } = engineFixture({ getShops: () => [{ id:"akari", name:"Robata Akari", products }] });
+    await engine.top.llm.chat({ parentSpan:"front", messages:[{ role:"user", content:question }] });
+    assert.deepEqual(calls.map(c => c.task), ["single_shop"]);
+    assert.equal(routePolicy(calls[0]).local, true, "the SDK adapter repeats the same policy decision");
+    assert.match(calls[0].prompt, /If a fact is missing/);
+    assert.equal(calls[0].prompt.includes("5000"), Boolean(products?.length));
+  }
+  for (const products of [undefined, []])
+    assert.equal(routePolicy({ question:"How much is half the Winter course at Robata Akari?", products, shopName:"Robata Akari" }).local, false);
+});
+
+test("new bookings and routine menu changes do not imply an existing reservation", () => {
+  for (const question of ["Does the menu change?", "メニューの変更はありますか？"])
+    assert.equal(routePolicy({question}).reason, "published_shop_facts");
+  for (const question of ["予約できるか確認したい", "新しく予約可能か確認したい"])
+    assert.equal(routePolicy({question, task:"booking_preflight"}).local, true);
+  for (const question of ["予約を変更したい", "予約内容を確認したい", "Can I change a reservation?"])
+    assert.equal(routePolicy({question, task:"booking_preflight"}).local, false);
+});
+
+test("a blocked policy cache falls back and Stop can interrupt the wait", async () => {
+  const client = new HybridInference({}, { ai: {} });
+  client.cachedPolicyReady = new Promise(() => {});
+  const controller = new AbortController();
+  const waiting = client.generate({ question:"opening hours", signal:controller.signal });
+  controller.abort();
+  await assert.rejects(waiting, { name:"AbortError" });
+  await client.waitForPolicy();
+  assert.equal(client.policy.enabled, true);
+  await client.waitForPolicy(); // A later request shares the expired deadline.
+});
+
+test("live turn events carry their results while diagnostics retain only bounded metadata", async () => {
+  const { TraceBus } = await import("../site/runtime/trace.js");
+  const { createTurnEventStream } = await import("../site/runtime/execution-stream.js");
+  const diagnostics = new TraceBus();
+  const engine = { trace: diagnostics, top: { llm: {} }, _compile: async () => ({ llm: {} }) };
+  diagnostics.note("compile", { requestPayload: "private-startup" });
+  installHybridEngine(engine, { hybrid: {} });
+  const { trace } = engine;
+  diagnostics.addEventListener("event", ({ detail }) => assert.doesNotMatch(JSON.stringify(detail), /private/));
+  const events = createTurnEventStream(trace, async () => {
+    const run = trace.start("run", { streamToken: "turn-1", input: "private-question" });
+    const agent = trace.start("agent", { parent: run, isTopFrontMan: true });
+    assert.equal(trace.spans.get(agent).isTopFrontMan, true);
+    const tool = trace.start("tool", { parent: agent, tool: "check", args: { name: "private-name" } });
+    trace.end(tool, { resultPreview: "private-receipt" });
+    trace.end(agent);
+    trace.end(run);
+    return { text: "private-answer" };
+  }, "turn-1");
+  const received = [];
+  for await (const event of events) received.push(event);
+  assert.equal(received.find(e => e.type === "turn.started").input, "private-question");
+  assert.equal(received.find(e => e.type === "tool.completed").resultPreview, "private-receipt");
+  assert.doesNotMatch(JSON.stringify(trace.export()), /private/);
+  assert.equal(trace.spans.size, 0);
+  const outstanding = Array.from({ length: 270 }, () => trace.start("tool", { args: "private" }));
+  for (const id of outstanding) trace.end(id);
+  assert.equal(trace.events.at(-1).id, outstanding.at(-1));
+  assert.equal(trace.spans.size, 0);
+  assert.equal(trace.events.filter(event => event.phase === "end").length, 256);
+  const peer = trace.start("remote_call", { brand:"Robata Akari", network:"shop_concierge", method:"GET",
+    url:"https://name:private@shop.example/menu?private=1#private" });
+  trace.end(peer);
+  assert.equal(trace.events.at(-1).brand, "Robata Akari");
+  assert.equal(trace.events.at(-1).url, "https://shop.example/menu");
+  const model = trace.start("model_call", { model:"test-model", routerHost:"router.example" });
+  trace.end(model, { mock:true, verifiedReal:false });
+  assert.equal(trace.events.at(-1).mock, true);
+  assert.equal(trace.events.at(-1).routerHost, "router.example");
+  const failed = trace.start("model_call");
+  trace.fail(failed, "LLM HTTP 503: private-response");
+  assert.equal(trace.events.at(-1).error, "LLM HTTP 503");
+  for (let i = 0; i < 300; i++) trace.note("tool_result", { preview: "private-content" });
+  assert.equal(trace.export().events.length, 256);
+  assert.doesNotMatch(JSON.stringify(trace.export()), /private/);
+});
 
 test("finder uses isolated shop facts; multi-turn and peer tool calls remain cloud-only", async () => {
   const { engine, calls } = engineFixture();

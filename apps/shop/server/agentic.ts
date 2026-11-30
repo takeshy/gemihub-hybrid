@@ -30,7 +30,7 @@ const networkFor = (shop: AgenticShop) => shop.config.industry === "other" ? sho
 const skillDir = resolve("agentic/skill");
 const siteDir = resolve("agentic/site");
 const sharedVoiceDir = resolve(siteDir, "../../../../site");
-const sharedVoiceFiles = new Set(["voice-chat.js", "voice-audio.js", "voice-chat.css", "hybrid.bundle.js", "hybrid.css", "hybrid-config.json"]);
+const sharedVoiceFiles = new Set(["voice-chat.js", "voice-audio.js", "voice-chat.css", "hybrid.bundle.js", "hybrid.css"]);
 const runtimeDir = join(skillDir, "runtime");
 const run = promisify(execFile);
 const mcpProtocol = "2025-06-18";
@@ -258,6 +258,7 @@ export function clientAddress(req: IncomingMessage, hops = Number(process.env.TR
 }
 
 export function agenticSite(options: {
+  fictionalDemo?: boolean;
   bookings: (shopId: string) => Promise<readonly Booking[]>;
   /** False once this key has used up its requests for the current minute. */
   allowed: (key: string, limit: number) => boolean;
@@ -369,6 +370,13 @@ export function agenticSite(options: {
           pageUrl: site.origin + site.base + "/", checkedAt: info.checkedAt };
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" });
         res.end(method === "HEAD" ? undefined : JSON.stringify(facts));
+        return true;
+      }
+      if (rest === "hybrid-config.json") {
+        const config = await readFile(join(sharedVoiceDir, rest), "utf8").then(data => JSON.parse(data)).catch(() => null);
+        if (!config || typeof config !== "object" || Array.isArray(config) || !config.firebase?.appId) return notFound(res);
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" });
+        res.end(method === "HEAD" ? undefined : JSON.stringify({ ...config, demo: options.fictionalDemo === true }));
         return true;
       }
       if (sharedVoiceFiles.has(rest)) return await file(res, method, join(sharedVoiceDir, rest)) || notFound(res);

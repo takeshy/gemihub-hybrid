@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { shopBuilderOrigin, legacyOwnerLink } from "./hybrid-hosts.mjs";
 import { address } from "./hybrid-neighborhood.mjs";
 import { townCatalog } from "./town-catalog.mjs";
 import { townPublisher } from "./town-publisher.mjs";
@@ -16,13 +17,7 @@ const publicOrigin = process.env.APP_ORIGIN || `http://localhost:${port}`;
 if (![deployedOrigin, "https://hybrid.gemihub.net"].includes(publicOrigin) && !/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/.test(publicOrigin))
   throw new Error("Only the dedicated hybrid demo origin or localhost is allowed.");
 process.env.APP_ORIGIN = publicOrigin;
-// Shop owners build and manage their shops on a separate host; the town keeps this one.
-const builderOrigin = (() => {
-  const url = new URL(publicOrigin);
-  if (url.hostname !== "hybrid.gemihub.net" && url.hostname !== "localhost") return null;
-  url.hostname = `shop.${url.hostname}`;
-  return url.origin;
-})();
+const builderOrigin = shopBuilderOrigin(publicOrigin);
 process.env.AGENT_PARENT_URL = publicOrigin;
 process.env.DEMO_MODE = "true";
 process.env.GEMIHUB_HYBRID_DEMO = "true";
@@ -60,7 +55,7 @@ const { seedRestaurantDemo } = await import("../apps/shop/scripts/seed-restauran
 const { allowDemoShoppers, withOrigin } = await import("../apps/shop/server/auth.ts");
 const store = new Store(":memory:");
 await seedRestaurantDemo(store, undefined, undefined, address); allowDemoShoppers();
-const backend = createApp(store);
+const backend = createApp({ store, fictionalDemo: true });
 await new Promise(resolve => backend.listen(0, "127.0.0.1", resolve));
 const backendPort = backend.address().port;
 const demoSlugs = new Set((await store.list("shop")).map(shop => shop.slug));
@@ -143,7 +138,7 @@ const server = createServer(async (req, res) => {
     if (town) {
       const ownerLogin = /^\/(?:api\/(?:session|logout|access|owner-login(?:\/(?:info|verify))?)|auth\/(?:google(?:\/callback)?|complete))$/.test(path);
       // Earlier owner links (/?shop=...) now open the dashboard on the builder host.
-      if (path === "/" && url.searchParams.has("shop") && !url.searchParams.has("guide") && !url.searchParams.has("town") && ["GET", "HEAD"].includes(req.method)) {
+      if (legacyOwnerLink(url, req.method)) {
         res.writeHead(308, { Location: new URL(url.pathname + url.search, builderOrigin).href, "Cache-Control": "no-store" }); res.end(); return;
       }
       const shopManagement = /^\/api\/(?:shops(?:\/|$)|(?:workspace|invitations|shop-reset|staff-login|legacy-notes)(?:\/|$))|^\/(?:publication-preview|staff-login)\/|^\/manual(?:\/|$)|^\/settings\/migration$/.test(path);

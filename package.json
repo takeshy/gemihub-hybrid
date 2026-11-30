@@ -25,7 +25,8 @@
   "scripts": {
     "build": "npm run build:finder && npm run build:admin && npm run build:shop",
     "build:hybrid": "node scripts/build-hybrid.mjs",
-    "build:finder": "npm run build:hybrid && node --import tsx scripts/hybrid-registry.mjs && node scripts/build.mjs && node scripts/build-town-pack.mjs",
+    "seed:hybrid-registry": "node --import tsx scripts/hybrid-registry.mjs",
+    "build:finder": "npm run build:hybrid && node scripts/build.mjs && node scripts/build-town-pack.mjs",
     "build:shop": "npm run build:hybrid && npm run build --workspace @gemihub/shop",
     "admin": "npm run build:admin && node --env-file-if-exists=.env admin/server.mjs",
     "check": "npm run check:finder && npm run check:admin && npm run check:shop",

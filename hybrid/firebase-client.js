@@ -1,7 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, InferenceSource, ThinkingLevel } from "firebase/ai";
-import { getRemoteConfig, fetchAndActivate, getAll, isSupported } from "firebase/remote-config";
+import { getRemoteConfig, ensureInitialized, fetchAndActivate, getAll, isSupported } from "firebase/remote-config";
 import { DEFAULT_POLICY, boundedPolicy, routePolicy } from "./policy.js";
 import { ON_DEVICE_IO } from "./device-text.js";
 import { firebaseSchema } from "./messages.js";
@@ -25,7 +25,7 @@ export class HybridInference {
     this.app = initializeApp(config.firebase, "gemihub-hybrid");
     initializeAppCheck(this.app, { provider: new ReCaptchaEnterpriseProvider(config.appCheckSiteKey || "localhost-debug"), isTokenAutoRefreshEnabled: true });
     this.ai = getAI(this.app, { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: true });
-    void this.loadPolicy();
+    this.cachedPolicyReady = this.loadPolicy();
     void this.probeAvailability();
   }
   async probeAvailability() {
@@ -54,6 +54,24 @@ export class HybridInference {
     this.cloudCalls = calls;
     try { globalThis.sessionStorage?.setItem(quotaKey, JSON.stringify(calls)); } catch { /* In-memory fallback. */ }
   }
+  async waitForPolicy(signal) {
+    signal?.throwIfAborted();
+    if (!this.cachedPolicyReady) return;
+    // Share one startup deadline. If storage recovers later, loadPolicy still applies the cache.
+    this.policyWait ??= new Promise(resolve => {
+      const timer = setTimeout(resolve, 1000);
+      const ready = () => { clearTimeout(timer); resolve(); };
+      this.cachedPolicyReady.then(ready, ready);
+    });
+    if (!signal) return this.policyWait;
+    let stop;
+    try {
+      await Promise.race([this.policyWait, new Promise((_, reject) => {
+        stop = () => reject(signal.reason);
+        signal.addEventListener("abort", stop, { once: true });
+      })]);
+    } finally { signal.removeEventListener("abort", stop); }
+  }
   async loadPolicy() {
     try {
       if (!await isSupported()) return;
@@ -73,8 +91,9 @@ export class HybridInference {
           cloudModel: values.hybrid_cloud_model?.asString(), enabled: values.hybrid_enabled?.asBoolean(),
         });
       };
-      apply(); // defaults/cache first; fetching never holds the chat UI.
-      await fetchAndActivate(remote); apply();
+      await ensureInitialized(remote);
+      apply();
+      void fetchAndActivate(remote).then(apply).catch(() => {});
     } catch { /* The bundled defaults work without Remote Config connectivity. */ }
   }
   model(mode, schema, systemInstruction) {
@@ -148,11 +167,12 @@ export class HybridInference {
     } finally { clearTimeout(timeout); }
   }
   async generate({ task, question, prompt, request, schema, systemInstruction, historyCount = 0,
-    contextChars = 0, hasTools = false, crossShop = false, signal, finalAnswer = false, onDelta }) {
+    contextChars = 0, hasTools = false, crossShop = false, products, shopName, signal, finalAnswer = false, onDelta }) {
+    await this.waitForPolicy(signal);
     signal?.throwIfAborted();
     const size = JSON.stringify(request || prompt || "").length;
     if (size > this.policy.maxRequestChars) throw new Error("This conversation is too long. Start a new conversation.");
-    const route = routePolicy({ question, contextChars, historyCount, hasTools, crossShop, task }, this.policy);
+    const route = routePolicy({ question, contextChars, historyCount, hasTools, crossShop, task, products, shopName }, this.policy);
     const deviceAtStart = this.device;
     const calls = this.readCloudCalls();
     const localReady = route.local && deviceAtStart === "ready";

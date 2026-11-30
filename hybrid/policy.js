@@ -23,8 +23,32 @@ export function boundedPolicy(values = {}) {
 
 // Totals, payments, bookings and allergy safety are never answered by the on-device model.
 // A published list price is a shop fact like its hours, so asking for one may stay on the device.
-const liveTransaction = /予約|空[席き]|空いて|予算|合計|総額|支払|決済|キャンセル|アレルギー|アレルゲン|安全|在庫|注文|購入|\b(?:book|reserv\w*|availab\w*|vacan\w*|budget|total|altogether|pay\w*|cancel\w*|allerg\w*|stock|order|buy)\b/i;
-const bookingIntent = /予約|空[席き]|空いて|\b(?:book|reserv\w*|table\s+for|availab\w*|vacan\w*)\b/i;
+const liveTransaction = /予約|空[席き]|空いて|予算|合計|総額|支払|決済|キャンセル|アレルギー|アレルゲン|安全|在庫|注文|購入|\b(?:book(?:ing)?|reserv\w*|availab\w*|vacan\w*|budget|total|altogether|pay\w*|cancel\w*|allerg\w*|stock|order|buy)\b/i;
+const bookingIntent = /予約|空[席き]|空いて|\b(?:book(?:ing)?|reserv\w*|table\s+for|availab\w*|vacan\w*)\b/i;
+const existingBooking = /予約済|予約(?:番号|状況|内容)|(?:今の|自分の|以前の)予約|予約(?:を|の(?:時間|日時|人数)を)?(?:変更|取り直|確認したい)|キャンセル|取消|取り消|\b(?:cancel\w*|reschedul\w*|my (?:booking|reservation)|(?:existing|current|confirmed) (?:booking|reservation)|confirmation (?:number|code))\b/i;
+const editBooking = /変更|取り直|\b(?:chang(?:e|ing)|modif(?:y|ying)|amend(?:ing)?)\b/i;
+const priceQuestion = /いくら|幾ら|おいくら|価格|料金|値段|金額|定価|代金|会計|円|\b(?:how much|pric\w*|cost\w*|fees?|charges?|bill|quotes?|owe|spend)\b/i;
+// Only the subject of a direct list-price question can be a local price lookup.
+// Once the shop is known, match it against published item names before inference.
+function asksForListedPrice(question, products, shopName) {
+  let text = question.trim().replace(/[?？。.!！]+$/, "").trim().toLowerCase();
+  const name = shopName?.trim().normalize("NFKC").toLowerCase();
+  if (name && text.endsWith(" at " + name)) text = text.slice(0, -(" at " + name).length).trim();
+  if (name && text.startsWith(name + "の")) text = text.slice(name.length + 1);
+  if (/^(?:コース料金とメニュー|メニューとコース料金)(?:を教えて(?:ください)?)?$/.test(text)) return true;
+  const subject = text.match(/^how much is (?:the |a |an )?(.+)$/i)?.[1]
+    ?? text.match(/^how much does (?:the |a |an )?(.+) cost$/i)?.[1]
+    ?? text.match(/^what(?:'s| is) the (?:listed |menu )?(?:price|cost) of (?:the |a |an )?(.+)$/i)?.[1]
+    ?? text.match(/^(.+?)(?:は|って)(?:お?いくら|幾ら)(?:ですか)?$/)?.[1]
+    ?? text.match(/^(.+?)の(?:価格|料金|値段|金額|定価)(?:は|を教えて(?:ください)?)?$/)?.[1];
+  if (!subject) return false;
+  const normalize = value => value.normalize("NFKC").trim().toLowerCase();
+  if (products?.length) return products.some(item => {
+    const name = typeof item === "string" ? item : item?.name;
+    return typeof name === "string" && normalize(name) === normalize(subject);
+  });
+  return !/\d|[+×%]|[一二三四五六七八九十何数]+(?:人|名|杯|皿|個|点|食|つ)|(?:人|名)分|ふたり|半額|割引|追加|合わせ|セットに|と|\b(?:half|double|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|\w+ty|hundred|thousand|pair|couple|dozen|group|family|with|and|for|each|if|add|minus|discount|plus|including)\b/i.test(subject);
+}
 const comparison = /比較|比べ|どちら|どっち|それぞれ|複数|巡り|はしご|\b(?:compar\w*|versus|both|each|itinerary|cheaper|better)\b/i;
 const historyDependent = /さっき|先ほど|前の|その店|そこ|それ|あそこ|同じ|\b(?:that shop|there|previous|earlier|same|it)\b/i;
 const staticShopFact = /金額|料金|価格|値段|いくら|営業時間|何時|休[み業]|定休日|住所|場所|アクセス|行き方|どこ|どんな|扱[うっい]|紹介|メニュー|商品|コース|料理|ベジタリアン|ヴィーガン|ビーガン|雰囲気|席|個室|カウンター|\b(?:price\w*|cost\w*|how\s+much|fee\w*|hours|open|close\w*|address|where|direction\w*|sell|product\w*|menu|course\w*|dish\w*|about|located|vegetarian|vegan|vibe|atmosphere|seat\w*|counter|private|what\s+(?:kind|type)\s+of\s+(?:shop|store|business))\b/i;
@@ -34,15 +58,22 @@ export function isBookingIntent(question) {
 }
 
 export function routePolicy({ question, contextChars = 0, historyCount = 0,
-  hasTools = false, task = "single_shop", crossShop = false }, policy = DEFAULT_POLICY) {
+  hasTools = false, task = "single_shop", crossShop = false, products, shopName }, policy = DEFAULT_POLICY) {
   if (typeof question !== "string" || !question.trim()) throw new Error("Enter a question.");
+  question = question.normalize("NFKC");
   if (!policy.enabled) return { local: false, reason: "disabled" };
   if (hasTools) return { local: false, reason: "tools" };
   // History-dependent requests are cloud-only (AGENTS.md), booking preflight included.
   if (historyCount > 0 || historyDependent.test(question)) return { local: false, reason: "history" };
   if (question.length > policy.localQuestionChars || contextChars > policy.localContextChars)
     return { local: false, reason: "context_length" };
+  const booking = isBookingIntent(question);
+  if (existingBooking.test(question) || (booking && editBooking.test(question))) return { local: false, reason: "transaction" };
+  if (priceQuestion.test(question) && (task === "decision" || booking || !asksForListedPrice(question, products, shopName)))
+    return { local: false, reason: "transaction" };
   if (task === "booking_preflight") {
+    if (!booking || /支払|決済|予算|合計|アレルギー|\b(?:pay\w*|budget|total|allerg\w*)\b/i.test(question))
+      return { local: false, reason: "transaction" };
     if (crossShop || comparison.test(question)) return { local: false, reason: "cross_shop" };
     return { local: true, reason: "booking_preflight" };
   }
