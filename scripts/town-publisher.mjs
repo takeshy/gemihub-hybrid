@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { defaultTown, townPaths, validTownId } from "../site/town-area.js";
+import { defaultTown, emptyTownPage, townPaths, validTownId } from "../site/town-area.js";
 import { livePack, packContents, publicSnapshot } from "./town-pack.mjs";
 import { publicTownHomepage, savedHomepage } from "./town-home.mjs";
 
@@ -27,23 +27,35 @@ export function townPublisher({ site, published = site, catalog, publishedShops 
     }
     if (!["GET", "HEAD"].includes(req.method)) return send(405, "text/plain");
     if (home) {
-      const towns = await catalog.list();
-      const id = url.searchParams.get("town") ?? defaultTown.id;
-      const area = towns.find(item => item.id === id);
-      if (!area) return send(404, "text/plain", "Town not found");
-      if (towns.length > 1 && !area.shopIds) {
-        const { shops } = JSON.parse(await readFile(join(published, "shops.json"), "utf8"));
-        area.shopIds = JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id);
-      }
       const html = await readFile(join(published, "index.html"), "utf8");
-      return send(200, "text/html; charset=utf-8", publicTownHomepage(html, area, towns));
+      const scoped = url.searchParams.has("town");
+      let page;
+      try {
+        const towns = await catalog.list();
+        const id = url.searchParams.get("town") ?? defaultTown.id;
+        const area = towns.find(item => item.id === id);
+        if (!area) return send(404, "text/plain", "Town not found");
+        // "/" stays the full directory, so shops outside every town and older /?shop= links still resolve.
+        // Only an explicit ?town= page narrows the list to that town's shops.
+        if (!scoped) area.shopIds = null;
+        else if (towns.length > 1 && !area.shopIds) {
+          const { shops } = JSON.parse(await readFile(join(published, "shops.json"), "utf8"));
+          area.shopIds = JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id);
+        }
+        page = publicTownHomepage(html, area, towns);
+      } catch (error) {
+        // A broken town record or an edited layout must not take the main guide down.
+        if (scoped) throw error;
+        console.error("Town homepage fell back to the published page:", error.message);
+        page = html;
+      }
+      return send(200, "text/html; charset=utf-8", page);
     }
     if (saved) {
       const area = await catalog.get(saved[1]);
       if (!area) return send(404, "text/plain", "Town not found");
       const html = await readFile(join(site, "saved/nakazaki/index.html"), "utf8");
-      return send(200, "text/html; charset=utf-8", area.id === defaultTown.id ? html :
-        html.replaceAll("/?online=1", townPaths(area.id).home).replaceAll("Nakazakicho", "this town"));
+      return send(200, "text/html; charset=utf-8", emptyTownPage(html, area.id));
     }
     const match = /^\/town-pack\/(?:(?<id>[a-z0-9-]+)\/)?(?<file>[a-z.]+)$/.exec(url.pathname);
     if (!match) return send(404, "text/plain");

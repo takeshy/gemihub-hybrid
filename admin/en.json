@@ -300,5 +300,15 @@
   "地図は10 MB以内にしてください。": "The map must fit within 10 MB.",
   "緯度（保存地図用・任意）": "Latitude (saved map, optional)",
   "経度（保存地図用・任意）": "Longitude (saved map, optional)",
-  "緯度と経度の両方を入力してください。": "Enter both latitude and longitude."
+  "緯度と経度の両方を入力してください。": "Enter both latitude and longitude.",
+  "PMTiles v3 のラスター地図をアップロードしてください。": "Upload a PMTiles v3 raster map.",
+  "地図には有効な範囲と、PNG・JPEG・WebP のラスタータイルが必要です。": "The map needs valid bounds and PNG, JPEG or WebP raster tiles.",
+  "PMTiles ファイルが途中で切れています。": "The PMTiles file is incomplete.",
+  "徒歩用地図が街の中心を含んでいません。": "The town centre must be covered by the walking map.",
+  "地図の版が不正です。": "Invalid map version.",
+  "街のID・名前・掲載するお店を入力してください。": "Enter a town ID, a name and a shop selection.",
+  "この街案内は別の操作で更新されました。読み込み直してから公開してください。": "This town was changed. Reload it before publishing.",
+  "現在公開中の店舗一覧からお店を選んでください。": "Choose shops from the current published directory.",
+  "新しい街の PMTiles 地図を選んでください。": "Select a PMTiles map for the new town.",
+  "街案内を公開するには、運営者のGoogleアカウントでログインしてください。": "Sign in with the operator Google account to publish towns."
 }

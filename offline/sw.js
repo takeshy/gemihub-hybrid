@@ -1,11 +1,11 @@
-import { pageTown, townPaths, validTownId } from "../site/town-area.js";
+import { emptyTownPage, pageTown, townPaths, validTownId } from "../site/town-area.js";
 import { activePack } from "../site/town-storage.js";
 import emptyPage from "../site/saved/nakazaki/index.html";
 
 const htmlResponse = html => new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 
 function empty(id) {
-  return htmlResponse(id === "nakazaki" ? emptyPage : emptyPage.replaceAll("/?online=1", townPaths(id).home).replaceAll("Nakazakicho", "town"));
+  return htmlResponse(emptyTownPage(emptyPage, id));
 }
 
 async function homepage(request, id) {

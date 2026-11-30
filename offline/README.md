@@ -37,8 +37,10 @@ An older Japanese copy keeps its original interface until it is updated. Use
 confirm the download to get the English viewer.
 
 `node --test tests/town-pack.test.mjs` checks public projection and time rules.
-With the local server running, `node tests/town-offline-browser-check.mjs`
-uses a disposable Chromium profile. Set `FINDER_URL` or `CHROMIUM_PATH`
+After `npm run build:finder`, start the hybrid server with
+`PORT=8088 APP_ORIGIN=http://localhost:8088 npm run dev:hybrid` (not `npm start`,
+which does not serve the storefront the reservation link opens). Then
+`node tests/town-offline-browser-check.mjs` uses a disposable Chromium profile. Set `FINDER_URL` or `CHROMIUM_PATH`
 to override the local server or browser. It restarts the browser offline,
 checks rendered map pixels and pins, audits connected navigation and tests
 install/update failure, deletion and eviction. iPhone Safari and Android

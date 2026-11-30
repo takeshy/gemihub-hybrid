@@ -1,6 +1,6 @@
 import { activePack, checkPack, installPack, workerReady } from "./town-storage.js";
 
-import { defaultTown, pageTown, townPaths } from "./town-area.js";
+import { defaultTown, downloadTownLabel, pageTown, townPaths } from "./town-area.js";
 
 const downloadCopy = {
   ja: {
@@ -153,14 +153,15 @@ const townButton = document.getElementById("town-download");
 if (townButton) {
   const town = { id: pageTown(new URL(location.href)), name: townButton.dataset.townName || defaultTown.name };
   const { savedPath } = townPaths(town.id);
-  const copy = downloadCopy[downloadLanguage(townButton)];
+  const language = downloadLanguage(townButton);
+  const copy = downloadCopy[language];
   const openTown = townButton.closest(".town-save")?.querySelector("a");
   if (openTown) openTown.href = savedPath;
   async function displayLocalStatus() {
     const saved = window.caches && await activePack(town.id).catch(() => null);
     document.getElementById("town-saved-status").hidden = !saved;
     if (openTown) openTown.hidden = !saved;
-    townButton.textContent = saved ? copy.checkUpdate : (townButton.dataset.townName ? "Download " + town.name : copy.download);
+    townButton.textContent = saved ? copy.checkUpdate : (townButton.dataset.townName ? downloadTownLabel(town.name, language) : copy.download);
     // Older installations may have only a directory-scoped saved-page worker.
     if (saved) {
       const reg = await navigator.serviceWorker?.getRegistration("/");

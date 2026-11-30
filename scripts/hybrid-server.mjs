@@ -151,8 +151,17 @@ const server = createServer(async (req, res) => {
       if (ownerLogin || shopManagement) return forward(req, res, town.shopPort);
     }
     if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405); res.end(); return; }
-    if (await serveTown(req, res, url)) return;
-    const relative = decodeURIComponent(path === "/judge" ? "judge.html" : path.slice(1));
+    try {
+      if (await serveTown(req, res, url)) return;
+    } catch (error) {
+      if (res.headersSent) throw error;
+      console.error("Town guide request failed:", error.message);
+      // The main guide falls back to the unmodified published page below; other town files report the outage.
+      if (!["/", "/index.html"].includes(path) || url.searchParams.has("town")) {
+        res.writeHead(503, { "Cache-Control": "no-store" }); res.end("Town guide unavailable"); return;
+      }
+    }
+    const relative = decodeURIComponent(path === "/" ? "index.html" : path === "/judge" ? "judge.html" : path.slice(1));
     if (relative.split(/[\\/]/).some(part => part.startsWith(".") && part !== ".well-known") || /(?:llm-relay|ai-setup)\.js$/.test(relative)) {
       res.writeHead(404); res.end(); return;
     }

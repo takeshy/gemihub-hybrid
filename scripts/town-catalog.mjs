@@ -1,5 +1,5 @@
 // Operator data is separate from the public site. A town revision is committed by one atomic rename.
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { bytesToHeader, TileType, Compression, PMTiles } from "pmtiles";
@@ -9,16 +9,16 @@ import { digest } from "./town-pack.mjs";
 
 async function inspectMap(bytes) {
   if (bytes.length < 127 || bytes.toString("ascii", 0, 7) !== "PMTiles" || bytes[7] !== 3)
-    throw Error("Upload a PMTiles v3 raster map.");
+    throw Error("PMTiles v3 のラスター地図をアップロードしてください。");
   const header = bytesToHeader(Uint8Array.from(bytes.subarray(0, 127)).buffer);
   const { minLon, minLat, maxLon, maxLat } = header;
   if (!(minLon >= -180 && minLon < maxLon && maxLon <= 180 && minLat >= -85.05113 && minLat < maxLat && maxLat <= 85.05113) ||
       ![TileType.Png, TileType.Jpeg, TileType.Webp].includes(header.tileType) ||
       header.tileCompression !== Compression.None || !header.tileDataLength || !header.rootDirectoryLength ||
       header.minZoom > header.maxZoom || header.maxZoom > 22)
-    throw Error("The map needs valid bounds and PNG, JPEG or WebP raster tiles.");
+    throw Error("地図には有効な範囲と、PNG・JPEG・WebP のラスタータイルが必要です。");
   for (const key of ["rootDirectory", "jsonMetadata", "leafDirectory", "tileData"]) {
-    if (header[key + "Offset"] + header[key + "Length"] > bytes.length) throw Error("The PMTiles file is incomplete.");
+    if (header[key + "Offset"] + header[key + "Length"] > bytes.length) throw Error("PMTiles ファイルが途中で切れています。");
   }
   const archive = new PMTiles({getKey: () => "uploaded-map", getBytes: async (offset, length) =>
     ({ data: Uint8Array.from(bytes.subarray(offset, offset + length)).buffer })});
@@ -26,7 +26,7 @@ async function inspectMap(bytes) {
   const lon = (minLon + maxLon) / 2, lat = (minLat + maxLat) * Math.PI / 360;
   const tile = await archive.getZxy(header.minZoom, Math.floor((lon + 180) / 360 * scale),
     Math.floor((1 - Math.asinh(Math.tan(lat)) / Math.PI) / 2 * scale));
-  if (!tile?.data.byteLength) throw Error("The town centre must be covered by the walking map.");
+  if (!tile?.data.byteLength) throw Error("徒歩用地図が街の中心を含んでいません。");
   return [minLon, minLat, maxLon, maxLat];
 }
 
@@ -43,36 +43,43 @@ export function townCatalog(root) {
   }
   async function list() {
     const files = await readdir(dir).catch(error => { if (error.code === "ENOENT") return []; throw error; });
-    const ids = new Set([defaultTown.id, ...files.filter(f => f.endsWith(".json")).sort().map(f => f.slice(0,-5))]);
-    return Promise.all([...ids].map(get));
+    // Ignore stray files (backups, other names) so they cannot hide or break the published towns.
+    const ids = new Set([defaultTown.id, ...files.filter(f => f.endsWith(".json")).map(f => f.slice(0, -5)).filter(validTownId).sort()]);
+    return (await Promise.all([...ids].map(get))).filter(Boolean);
   }
   function mapPath(id, hash) {
-    if (!validTownId(id) || !/^[0-9a-f]{64}$/.test(hash)) throw Error("Invalid map version.");
+    if (!validTownId(id) || !/^[0-9a-f]{64}$/.test(hash)) throw Error("地図の版が不正です。");
     return join(dir, id, hash + ".pmtiles");
   }
   async function publish(input, shops, checkSize) {
     if (!input || !validTownId(input.id) || typeof input.name !== "string" || !input.name.trim() ||
-        input.name.length > 80 || !Array.isArray(input.shopIds)) throw Error("Enter a town ID, a name and a shop selection.");
+        input.name.length > 80 || !Array.isArray(input.shopIds)) throw Error("街のID・名前・掲載するお店を入力してください。");
     const previous = await get(input.id);
     if ((previous?.revision || null) !== input.revision)
-      throw Object.assign(Error("This town was changed. Reload it before publishing."), { status: 409 });
+      throw Object.assign(Error("この街案内は別の操作で更新されました。読み込み直してから公開してください。"), { status: 409 });
     const ids = new Set(shops.map(s => s.id));
-    if (!input.shopIds.every(id => ids.has(id))) throw Error("Choose shops from the current published directory.");
+    if (!input.shopIds.every(id => ids.has(id))) throw Error("現在公開中の店舗一覧からお店を選んでください。");
     const area = { id: input.id, name: input.name.trim(), shopIds: [...new Set(input.shopIds)], revision: randomUUID() };
     let bytes;
     if (input.mapBase64 !== undefined) {
-      if (typeof input.mapBase64 !== "string" || input.mapBase64.length > 13_333_336) throw Error("The map exceeds the 10 MB guide limit.");
+      if (typeof input.mapBase64 !== "string" || input.mapBase64.length > 13_333_336) throw Error("地図は10 MB以内にしてください。");
       bytes = Buffer.from(input.mapBase64, "base64");
       area.bounds = await inspectMap(bytes);
       area.map = { size: bytes.length, sha256: digest(bytes) };
     } else {
-      if (!previous) throw Error("Select a PMTiles map for the new town.");
+      if (!previous) throw Error("新しい街の PMTiles 地図を選んでください。");
       area.bounds = previous.bounds;
       if (previous.map) area.map = previous.map;
     }
     await checkSize(area);
     if (bytes) await atomicWrite(mapPath(area.id, area.map.sha256), bytes);
     await atomicWrite(join(dir, area.id + ".json"), JSON.stringify(area));
+    // Keep the current map and the one just replaced (for downloads already in progress); drop the rest.
+    const keep = new Set([area.map?.sha256, previous?.map?.sha256].filter(Boolean).map(hash => hash + ".pmtiles"));
+    // The revision is already committed, so a failed cleanup must not report the publish as failed.
+    await readdir(join(dir, area.id)).then(maps => Promise.all(maps
+      .filter(name => /^[0-9a-f]{64}\.pmtiles$/.test(name) && !keep.has(name))
+      .map(name => rm(join(dir, area.id, name), { force: true })))).catch(() => {});
     return area;
   }
   return { get, list, mapPath, publish(input, shops, checkSize) {

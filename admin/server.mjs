@@ -175,7 +175,7 @@ export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToP
       if (req.method === "POST" && url.pathname === "/api/logout") { if (auth) await auth.logout(req, res, origin); return send(200, { ok: true }); }
       if (url.pathname.startsWith("/api/") && !user) return send(401, { error: "運営者としてGoogleにログインしてください" });
       if (url.pathname === "/api/offline-towns") {
-        if (auth && !user?.canManageTowns) return send(403, { error: "Sign in with the operator Google account to publish towns." });
+        if (auth && !user?.canManageTowns) return send(403, { error: "街案内を公開するには、運営者のGoogleアカウントでログインしてください。" });
         const { shops } = await store.get();
         if (req.method === "GET") {
           const areas = (await towns.list()).map(area => ({

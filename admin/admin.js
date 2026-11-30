@@ -93,11 +93,12 @@ async function move(index, direction) {
   [shops[index], shops[index + direction]] = [shops[index + direction], shops[index]];
   await save(shops);
 }
-function fields() {
+// Only saving needs a complete coordinate pair; comparing a refetch reads the form as it stands.
+function fields({ requireCoordinates = true } = {}) {
   const shop = Object.fromEntries(keys.map(key => [key, $("#shop-form").elements.namedItem(key).value.trim()]));
   const { longitude, latitude } = $("#shop-form").elements;
-  if (!!longitude.value !== !!latitude.value) throw new Error(tr("緯度と経度の両方を入力してください。"));
-  if (longitude.value) shop.coordinates = [longitude.valueAsNumber, latitude.valueAsNumber];
+  if (requireCoordinates && !!longitude.value !== !!latitude.value) throw new Error(tr("緯度と経度の両方を入力してください。"));
+  if (longitude.value && latitude.value) shop.coordinates = [longitude.valueAsNumber, latitude.valueAsNumber];
   shop.reservationEnabled = $("#shop-form").elements.namedItem("reservationEnabled").checked;
   if (!shop.reservationEnabled) delete shop.reservationUrl;
   return shop;
@@ -167,7 +168,7 @@ async function resolvePreview(networkIndex) {
   $("#preview-message").textContent = preview.warning || tr("読み込みました。ジャンルなどを確認・編集して保存してください。まだ店舗は保存していません。");
   if (!editingId) fill(preview.shop);
   else {
-    const current = fields();
+    const current = fields({ requireCoordinates: false });
     diffs = Object.entries(labels).filter(([key]) => preview.shop[key] && preview.shop[key] !== current[key]);
     $("#diff-fields").replaceChildren(...diffs.map(([key, label]) => {
       const row = element("label", undefined, "difference");

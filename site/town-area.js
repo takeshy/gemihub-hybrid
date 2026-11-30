@@ -19,3 +19,12 @@ export function pageTown(url) {
   const id = url.pathname.match(/^\/saved\/([^/]+)\//)?.[1] || url.searchParams.get("town");
   return validTownId(id) ? id : defaultTown.id;
 }
+
+// One wording for a named town's download button, on the server and in the page.
+export function downloadTownLabel(name, language) {
+  return language === "en" ? "Download " + name : name + "をダウンロード";
+}
+// The saved-page placeholder for a town other than the original, as served online and by the worker.
+export function emptyTownPage(html, id) {
+  return id === defaultTown.id ? html : html.replaceAll("/?online=1", townPaths(id).home).replaceAll("Nakazakicho", "this town");
+}

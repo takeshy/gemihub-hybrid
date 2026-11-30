@@ -2,7 +2,7 @@
 // only the interactive slots that ordinarily start online services.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultTown, townPaths } from "../site/town-area.js";
+import { defaultTown, downloadTownLabel, townPaths } from "../site/town-area.js";
 import { parse, parseFragment, serialize } from "parse5";
 
 const attr = (node, key) => node.attrs?.find(a => a.name === key)?.value;
@@ -15,10 +15,12 @@ function* descendants(node) {
 const classes = n => (attr(n, "class") || "").split(/\s+/);
 const controls = parseFragment(await readFile(new URL("../offline/controls.html", import.meta.url), "utf8"));
 const slot = name => parseFragment(serialize(controls.childNodes.find(n => attr(n, "id") === name).content)).childNodes;
+// Edited layouts may drop any of these nodes: rewrite only the ones still present.
 function setText(node, value) {
-  node.childNodes = [{nodeName:"#text", value, parentNode:node}];
+  if (node) node.childNodes = [{nodeName:"#text", value, parentNode:node}];
 }
 function setAttr(node, name, value) {
+  if (!node?.attrs) return;
   const existing = node.attrs.find(a => a.name === name);
   if (existing) existing.value = value;
   else node.attrs.push({name, value});
@@ -33,14 +35,15 @@ export function publicTownHomepage(html, area, towns) {
   const button = id("town-download");
   const box = nodes.find(n => classes(n).includes("town-save"));
   const {savedPath} = townPaths(area.id);
+  const english = /^en(?:-|$)/i.test(attr(nodes.find(n => n.tagName === "html"), "lang") || "");
   setAttr(button, "data-town-name", area.name);
-  setText(button, "Download " + area.name);
+  setText(button, downloadTownLabel(area.name, english ? "en" : "ja"));
   setAttr(id("town-open"), "href", savedPath);
   if (area.shopIds) setAttr(nodes.find(n => n.tagName === "body"), "data-town-shops", JSON.stringify(area.shopIds));
   if (area.id !== defaultTown.id || area.name !== defaultTown.name) {
     if (id("hero-title")) setText(id("hero-title"), area.name + " town guide");
     setText(nodes.find(n => n.tagName === "title"), area.name + " | Town guide");
-    const info = [...descendants(box)].find(n => n.tagName === "p");
+    const info = box && [...descendants(box)].find(n => n.tagName === "p");
     setText(info, "Save " + area.name + " over Wi-Fi or mobile data to browse its map and shop details offline.");
   }
   if (towns.length > 1) {
@@ -52,7 +55,9 @@ export function publicTownHomepage(html, area, towns) {
       setText(link, item.name);
       nav.childNodes.push(link);
     }
-    box.childNodes.push(nav);
+    const parent = box || button?.parentNode || nodes.find(n => n.tagName === "body");
+    nav.parentNode = parent;
+    parent.childNodes.push(nav);
   }
   return serialize(doc);
 }

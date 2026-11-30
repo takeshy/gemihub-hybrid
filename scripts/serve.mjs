@@ -40,8 +40,12 @@ try {
     if (incoming.origin !== "http://local.invalid") { res.writeHead(400); res.end(); return; }
     try {
       if (await serveTown(req, res, incoming)) return;
-    } catch {
-      res.writeHead(503); res.end("Town guide unavailable"); return;
+    } catch (error) {
+      if (res.headersSent) { res.destroy(error); return; }
+      // The main guide falls back to the static host's unmodified page; other town files report the outage.
+      if (!["/", "/index.html"].includes(incoming.pathname) || incoming.searchParams.has("town")) {
+        res.writeHead(503); res.end("Town guide unavailable"); return;
+      }
     }
     const target = new URL(upstream); target.pathname = incoming.pathname; target.search = incoming.search;
     const proxy = request(target, { headers: req.headers, method: req.method }, response => { res.writeHead(response.statusCode, response.headers); response.pipe(res); });
