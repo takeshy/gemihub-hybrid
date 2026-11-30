@@ -229,7 +229,8 @@ export function storefrontAssistant(shop: AgenticShop, site: AgenticSite, reserv
   const parent = parentSite();
   return {
     attributes: ` data-slug="${escapeHtml(shop.slug)}" data-shop-name="${escapeHtml(shop.config.name)}"${guide ? ' data-agent-kind="shop"' : ""}${parent ? ` data-parent-origin="${escapeHtml(parent.origin)}"` : ""}`,
-    head: `<link rel="stylesheet" href="${base}/agent/hybrid.css"><link rel="stylesheet" href="${base}/agent/assistant.css"><link rel="stylesheet" href="${base}/agent/storefront-agent.css"><link rel="stylesheet" href="${base}/agent/voice-chat.css"><link rel="agent-manifest" href="${base}/agent/agent-manifest.json"><script type="module" src="${base}/agent/reserve-page.js"></script><script type="module" src="${base}/agent/site.js"></script>`,
+    // Opt in before external styles load so a framed navigation can retain the previous paint.
+    head: `<style>@view-transition { navigation: auto; }</style><link rel="stylesheet" href="${base}/agent/hybrid.css"><link rel="stylesheet" href="${base}/agent/assistant.css"><link rel="stylesheet" href="${base}/agent/storefront-agent.css"><link rel="stylesheet" href="${base}/agent/voice-chat.css"><link rel="agent-manifest" href="${base}/agent/agent-manifest.json"><script type="module" src="${base}/agent/reserve-page.js"></script><script type="module" src="${base}/agent/site.js"></script>`,
     // Other pages keep backing controls hidden; /reserve owns its visible form.
     body: `${reservation ? "" : `<button id="assistant-toggle" class="restaurant-ai-toggle" type="button" aria-controls="assistant" aria-expanded="false" disabled>${t.askAI}</button>${guide ? "" : `<div id="restaurant-reservation" class="restaurant-reservation" hidden>${renderToStaticMarkup(createElement(RestaurantReservationForm, { config: shop.config }))}</div>`}`}${assistantPanel(t)}`,
     csp: pageCsp(parent ? parent.origin : "'none'"),

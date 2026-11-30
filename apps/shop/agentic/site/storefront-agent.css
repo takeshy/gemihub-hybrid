@@ -1,4 +1,9 @@
-/* Only the additional restaurant controls; the published storefront keeps its design. */
+/* Hold the current storefront until the next document is ready to paint, including inside the guide. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
 .restaurant-ai-toggle { position: fixed; right: 20px; bottom: 20px; z-index: 20; border: 0; border-radius: 999px; padding: 12px 22px; background: #7a3b1d; color: #fff; font: 700 16px/1.5 system-ui, sans-serif; cursor: pointer; box-shadow: 0 4px 20px #0003; }
 body.assistant-open .restaurant-ai-toggle { display: none; }
 .shop-voice-heading { display:flex; flex:1; min-width:0; align-items:center; gap:12px; }
