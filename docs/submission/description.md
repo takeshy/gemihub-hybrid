@@ -85,5 +85,5 @@ Finding the right balance between **what people can ask** and **what the model c
 ## What's next for Gemihub Hybrid
 
 - **Connect local partners to the Town Guide MCP endpoint.** Hotels and transit guides could use it to plan across sites. For example, a hotel concierge AI could combine a Nakazakicho café visit and a hair salon appointment into a half-day itinerary based on each shop's published facts.
-- **Bring on-device answers to phones.** Chrome doesn't offer Gemini Nano on Android or iOS yet. Native Android and iOS apps could use Firebase AI Logic's hybrid inference, which runs on-device on supported phones, so visitors could ask the saved guide questions on the street, not just before they leave.
+- **Bring on-device answers to phones.** So far we've confirmed the approach in desktop Chrome, which doesn't offer Gemini Nano on Android or iOS yet. Native Android and iOS apps could use Firebase AI Logic's hybrid inference, which runs on-device on supported phones, so visitors could ask the saved guide questions on the street, not just before they leave.
 - **Add on-device multimodal features.** As Chrome's built-in AI matures, visitors could ask questions about a menu photo on their own device.
