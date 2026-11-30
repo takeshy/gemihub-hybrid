@@ -22,7 +22,7 @@ If every question about opening hours goes to a cloud model, costs can grow with
 
 Visitors can download the neighborhood in one pack: a map I rendered myself from OpenStreetMap data, pins, shop details, and opening hours. Choose **Open saved town** to use the downloaded guide without mobile data, even when the device is still connected. The homepage also falls back to the saved guide if the connection drops or the server takes more than five seconds.
 
-Map browsing and search need no AI. With Gemini Nano set up, visitors can also ask questions such as “Which cafés are open on Sunday evening?” entirely on the device.
+Map browsing and search need no AI. With Gemini Nano set up, visitors can also ask questions such as “Which restaurants are open on Sunday evening?” entirely on the device.
 
 ### Public, read-only Town Guide MCP
 
