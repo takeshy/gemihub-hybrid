@@ -13,14 +13,14 @@ If every question about opening hours goes to a cloud model, costs can grow with
 **Gemihub Hybrid is a town guide for independent shops, with an AI assistant on each shop's page.** Shop owners build and publish their storefronts through conversation, and visitors can browse the town guide or chat with any shop's assistant without entering an API key.
 
 - **On-device answers for published facts.** Questions about one shop's published information (hours, address, menu, and dietary labels as listed) run on Gemini Nano in Chrome at no cost to the shop, and fall back to the cloud on browsers without Nano.
-- **Three-tier hybrid routing.** Each request is routed on-device or to the cloud based on what it needs. Single-shop facts can stay on the device. Cross-shop comparisons, allergy questions, and live availability and booking requests go to the cloud. For availability and bookings, the cloud uses each shop's own deterministic booking MCP tools.
+- **Three-tier hybrid routing.** Each request goes to one of three tiers based on what it needs: **published facts** about one shop on the device, **reasoning and live data** such as cross-shop comparisons, allergy questions, availability, and bookings in the cloud, and the **saved guide** entirely on the device. For availability and bookings, the cloud uses each shop's own deterministic booking MCP tools.
 - **On-device booking preflight.** When Gemini Nano is ready, it collects booking details before any cloud call is made.
 - **Voice dictation with on-device tidy-up.** Visitors can dictate questions with the microphone and say “over” to send. When Gemini Nano is ready, it tidies the transcript in `ONLY_ON_DEVICE` mode without sending drafts to the cloud.
 - **Inference details on every reply.** Each answer shows where it ran (as reported by the SDK), which model answered, how long it took, why it was routed there, and which MCP tools were called.
 
 ### Offline Nakazakicho guide
 
-Visitors can download the neighborhood in one pack: a self-rendered OpenStreetMap map, pins, shop details, and opening hours. Choose **Open saved town** to use the downloaded guide without mobile data, even when the device is still connected. The homepage also falls back to the saved guide if the connection drops or the server takes more than five seconds.
+Visitors can download the neighborhood in one pack: a map we rendered ourselves from OpenStreetMap data, pins, shop details, and opening hours. Choose **Open saved town** to use the downloaded guide without mobile data, even when the device is still connected. The homepage also falls back to the saved guide if the connection drops or the server takes more than five seconds.
 
 Map browsing and search need no AI. With Gemini Nano set up, visitors can also ask questions such as “Which cafés are open on Sunday evening?” entirely on the device.
 
@@ -32,7 +32,7 @@ On-device prompts, storefront markup for search engines, and the public `/api/mc
 - **Hours and prices:** `OpeningHoursSpecification` for regular hours, `specialOpeningHoursSpecification` for exceptions, and `Offer` for published list prices.
 - **Public tools:** `list_town_shops`, `query_shop_facts`, and `search_local_events`.
 
-Bookings stay on each shop's page and use that shop's own booking MCP tools.
+The endpoint is read-only: live availability and bookings stay on each shop's page.
 
 ## How we built it
 
@@ -68,13 +68,13 @@ For the offline map, we render the basemap once from OpenStreetMap data into a s
 
 ## Accomplishments that we're proud of
 
-While building the shop builder, I wanted visitors to be able to ask an AI about each shop. But for an independent shop, paying for every visitor's questions is hard to budget for. Gemini Nano could answer on the visitor's device, but I wasn't sure people would download a model just to save a shop money.
+While building Gemihub's storefront builder, I wanted visitors to be able to ask an AI about each shop. Gemini Nano could answer on the visitor's device at no cost to the shop, but I wasn't sure people would download a model just to save a shop money.
 
-**The offline guide gave visitors a reason of their own.** With Nano set up in supported desktop Chrome, visitors can plan before heading out by asking “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection. The visible cloud usage limit gives them another reason to try Nano.
+**The offline guide gave visitors a reason of their own.** With Nano set up in supported desktop Chrome, visitors can plan before heading out by asking “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection.
 
 On a phone, where Chrome doesn't offer Gemini Nano yet, the same pack works without AI. Visitors save the map, pins, and opening hours over Wi-Fi, then browse and search them without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
 
-Every question Nano answers is one less cloud request to pay for. For live availability and reservations, Gemini 3.5 Flash-Lite uses each shop's booking tools. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
+On a real device, Nano answered “What are Robata Akari's opening hours?” from the shop's published JSON-LD, with the first token in 1.9 seconds and the full reply in 4.3 seconds, and the SDK reported it ran on the device. Every question like that is one less cloud request to pay for. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
 
 ## What we learned
 
