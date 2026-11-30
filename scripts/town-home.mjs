@@ -2,6 +2,7 @@
 // only the interactive slots that ordinarily start online services.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { defaultTown, townPaths } from "../site/town-area.js";
 import { parse, parseFragment, serialize } from "parse5";
 
 const attr = (node, key) => node.attrs?.find(a => a.name === key)?.value;
@@ -13,10 +14,52 @@ function* descendants(node) {
 }
 const classes = n => (attr(n, "class") || "").split(/\s+/);
 const controls = parseFragment(await readFile(new URL("../offline/controls.html", import.meta.url), "utf8"));
-const slot = name => controls.childNodes.find(n => attr(n, "id") === name).content.childNodes;
+const slot = name => parseFragment(serialize(controls.childNodes.find(n => attr(n, "id") === name).content)).childNodes;
+function setText(node, value) {
+  node.childNodes = [{nodeName:"#text", value, parentNode:node}];
+}
+function setAttr(node, name, value) {
+  const existing = node.attrs.find(a => a.name === name);
+  if (existing) existing.value = value;
+  else node.attrs.push({name, value});
+}
 
-export async function savedHomepage(site, published = site) {
+// Render the town selection into the online document. Opening a page does not fetch pack metadata.
+export function publicTownHomepage(html, area, towns) {
+  if (area.revision === "initial" && towns.length === 1) return html;
+  const doc = parse(html);
+  const nodes = [...descendants(doc)];
+  const id = key => nodes.find(n => attr(n, "id") === key);
+  const button = id("town-download");
+  const box = nodes.find(n => classes(n).includes("town-save"));
+  const {savedPath} = townPaths(area.id);
+  setAttr(button, "data-town-name", area.name);
+  setText(button, "Download " + area.name);
+  setAttr(id("town-open"), "href", savedPath);
+  if (area.shopIds) setAttr(nodes.find(n => n.tagName === "body"), "data-town-shops", JSON.stringify(area.shopIds));
+  if (area.id !== defaultTown.id || area.name !== defaultTown.name) {
+    if (id("hero-title")) setText(id("hero-title"), area.name + " town guide");
+    setText(nodes.find(n => n.tagName === "title"), area.name + " | Town guide");
+    const info = [...descendants(box)].find(n => n.tagName === "p");
+    setText(info, "Save " + area.name + " over Wi-Fi or mobile data to browse its map and shop details offline.");
+  }
+  if (towns.length > 1) {
+    const nav = parseFragment('<nav class="town-links" aria-label="Town guides"></nav>').childNodes[0];
+    for (const item of towns) {
+      const link = parseFragment("<a></a>").childNodes[0];
+      setAttr(link, "href", townPaths(item.id).home);
+      if (item.id === area.id) setAttr(link, "aria-current", "page");
+      setText(link, item.name);
+      nav.childNodes.push(link);
+    }
+    box.childNodes.push(nav);
+  }
+  return serialize(doc);
+}
+
+export async function savedHomepage(site, published = site, area = defaultTown) {
   const doc = parse(await readFile(join(published, "index.html"), "utf8"));
+  const { savedPath, home } = townPaths(area.id);
   const nodes = [...descendants(doc)];
   const id = name => nodes.find(n => attr(n, "id") === name);
   const head = nodes.find(n => n.tagName === "head");
@@ -58,6 +101,20 @@ export async function savedHomepage(site, published = site) {
       }
     } else if (n.tagName === "a" && attr(n,"href") === "./") {
       n.attrs.find(a => a.name === "href").value = "/";
+    }
+  }
+  if (area.id !== defaultTown.id || area.name !== defaultTown.name) {
+    if (id("hero-title")) setText(id("hero-title"), area.name + " town guide");
+    setText(nodes.find(n => n.tagName === "title"), area.name + " | Saved guide");
+  }
+  for (const n of descendants(doc)) {
+    if (area.id !== defaultTown.id && n.nodeName === "#text" && n.value.includes("near Nakazakicho Station"))
+      n.value = n.value.replace("near Nakazakicho Station", () => "in " + area.name);
+    for (const a of n.attrs || []) {
+      if (["src", "href"].includes(a.name) && a.value.startsWith("/saved/nakazaki/"))
+        a.value = savedPath + a.value.slice("/saved/nakazaki/".length);
+      if (a.name === "href" && area.id !== defaultTown.id && ["/", "/?online=1"].includes(a.value)) a.value = home;
+      if (a.name === "aria-label" && a.value === "Map of Nakazakicho") a.value = "Map of " + area.name;
     }
   }
   body.childNodes.unshift(...slot("status"));

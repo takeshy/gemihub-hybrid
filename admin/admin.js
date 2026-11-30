@@ -1,6 +1,7 @@
 import { adminLocale, adminText as tr, translateAdminMessage } from "./i18n.js";
-import { canReserve, hasAgent, reservationPageUrl, shopPageUrl } from "/shop-data.js";
+import { canReserve, hasAgent, reservationPageUrl, shopPageUrl } from "./shop-data.js";
 import { mountSiteEditor } from "./site-editor.js";
+import { mountOfflineTowns } from "./offline-towns.js";
 import { mountChatDocuments } from "./chat-documents-ui.js";
 
 const $ = selector => document.querySelector(selector);
@@ -94,6 +95,9 @@ async function move(index, direction) {
 }
 function fields() {
   const shop = Object.fromEntries(keys.map(key => [key, $("#shop-form").elements.namedItem(key).value.trim()]));
+  const { longitude, latitude } = $("#shop-form").elements;
+  if (!!longitude.value !== !!latitude.value) throw new Error(tr("緯度と経度の両方を入力してください。"));
+  if (longitude.value) shop.coordinates = [longitude.valueAsNumber, latitude.valueAsNumber];
   shop.reservationEnabled = $("#shop-form").elements.namedItem("reservationEnabled").checked;
   if (!shop.reservationEnabled) delete shop.reservationUrl;
   return shop;
@@ -104,6 +108,9 @@ function reservationFields() {
   $("#shop-form").elements.namedItem("reservationUrl").required = enabled;
 }
 function fill(shop) {
+  const { longitude, latitude } = $("#shop-form").elements;
+  longitude.value = shop.coordinates?.[0] ?? "";
+  latitude.value = shop.coordinates?.[1] ?? "";
   for (const key of keys) $("#shop-form").elements.namedItem(key).value = shop[key] || "";
   $("#shop-form").elements.namedItem("reservationEnabled").checked = !!shop.pageUrl && canReserve(shop);
   reservationFields();
@@ -219,5 +226,6 @@ run(async () => {
     if (editorAvailable !== false) mountSiteEditor({ basePath });
     if (publicUrl) { $("#finder-link").href = publicUrl; $("#finder-link").hidden = false; }
     await mountChatDocuments({ api, run });
+    if (session.canManageTowns) await mountOfflineTowns({ api, run });
   }
 });

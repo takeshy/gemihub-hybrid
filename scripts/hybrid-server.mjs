@@ -5,8 +5,8 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { address } from "./hybrid-neighborhood.mjs";
-import { livePack } from "./town-pack.mjs";
-import { savedHomepage } from "./town-home.mjs";
+import { townCatalog } from "./town-catalog.mjs";
+import { townPublisher } from "./town-publisher.mjs";
 import { createTownMcpHandler } from "./town-mcp.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const site = resolve(root, "site");
@@ -64,6 +64,7 @@ const backend = createApp(store);
 await new Promise(resolve => backend.listen(0, "127.0.0.1", resolve));
 const backendPort = backend.address().port;
 const demoSlugs = new Set((await store.list("shop")).map(shop => shop.slug));
+const townMcp = createTownMcpHandler({ siteDir: publishedSite, factsDir: site, deployedOrigin, publicOrigin, storefrontFacts });
 if (town) {
   const { startTownAdmin } = await import("./hybrid-town-admin.mjs");
   town.store = new Store("firestore");
@@ -74,7 +75,8 @@ if (town) {
   town.shop.on("request", (req, res) => withOrigin(req.headers.host === new URL(builderOrigin).host ? builderOrigin : publicOrigin, () => handleShop(req, res)));
   await new Promise(resolve => town.shop.listen(0, "127.0.0.1", resolve));
   town.shopPort = town.shop.address().port;
-  town.admin = await startTownAdmin({ origin: publicOrigin, shopOrigin: builderOrigin, data: town.data, shopPort: town.shopPort, townPort: port });
+  town.admin = await startTownAdmin({ origin: publicOrigin, shopOrigin: builderOrigin, data: town.data, shopPort: town.shopPort, townPort: port,
+    publishedTownShops: townMcp.publishedShops });
   town.adminPort = town.admin.address().port;
   process.env.PARENT_MAIL_URL = `http://127.0.0.1:${town.adminPort}/api/internal/mail`;
   // A shop that becomes public joins the town's shop list through the same private integration.
@@ -101,9 +103,8 @@ function storefrontFacts(slug) {
     local.end();
   });
 }
-const townMcp = createTownMcpHandler({ siteDir: publishedSite, factsDir: site, deployedOrigin, publicOrigin, storefrontFacts });
-const servePack = livePack(JSON.parse(await readFile(resolve(site, "town-pack/manifest.json"))), townMcp.publishedShops,
-  town ? () => savedHomepage(site, publishedSite) : undefined);
+const catalog = townCatalog(town?.data || process.env.HYBRID_DATA_DIR || root);
+const serveTown = townPublisher({ site, published: publishedSite, catalog, publishedShops: townMcp.publishedShops });
 const townAssets = new Set(["index.html", "shops.json", "chat-documents.json", "links.json", ...rewritten,
   "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json", "bridge/agent-manifest.json", "bridge/action-bridge.html"]);
 function forward(req, res, port, target = publicOrigin) {
@@ -124,7 +125,6 @@ const server = createServer(async (req, res) => {
       if (!town) { res.writeHead(503, { "Cache-Control": "no-store" }); res.end("Shop building is awaiting setup."); return; }
       return forward(req, res, town.shopPort, builderOrigin);
     }
-    if (path.startsWith("/town-pack/") && await servePack(req, res, url)) return;
     if (path === "/api/mcp") { await townMcp(req, res); return; }
     if (path === "/shop-public-facts.json" && ["GET", "HEAD"].includes(req.method)) {
       const body = JSON.stringify(await townMcp.publishedFacts(), null, 2) + "\n";
@@ -143,7 +143,7 @@ const server = createServer(async (req, res) => {
     if (town) {
       const ownerLogin = /^\/(?:api\/(?:session|logout|access|owner-login(?:\/(?:info|verify))?)|auth\/(?:google(?:\/callback)?|complete))$/.test(path);
       // Earlier owner links (/?shop=...) now open the dashboard on the builder host.
-      if (path === "/" && url.searchParams.has("shop") && !url.searchParams.has("guide") && ["GET", "HEAD"].includes(req.method)) {
+      if (path === "/" && url.searchParams.has("shop") && !url.searchParams.has("guide") && !url.searchParams.has("town") && ["GET", "HEAD"].includes(req.method)) {
         res.writeHead(308, { Location: new URL(url.pathname + url.search, builderOrigin).href, "Cache-Control": "no-store" }); res.end(); return;
       }
       const shopManagement = /^\/api\/(?:shops(?:\/|$)|(?:workspace|invitations|shop-reset|staff-login|legacy-notes)(?:\/|$))|^\/(?:publication-preview|staff-login)\/|^\/manual(?:\/|$)|^\/settings\/migration$/.test(path);
@@ -151,7 +151,8 @@ const server = createServer(async (req, res) => {
       if (ownerLogin || shopManagement) return forward(req, res, town.shopPort);
     }
     if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405); res.end(); return; }
-    const relative = decodeURIComponent(path === "/" ? "index.html" : path === "/judge" ? "judge.html" : path === "/saved/nakazaki/" ? "saved/nakazaki/index.html" : path.slice(1));
+    if (await serveTown(req, res, url)) return;
+    const relative = decodeURIComponent(path === "/judge" ? "judge.html" : path.slice(1));
     if (relative.split(/[\\/]/).some(part => part.startsWith(".") && part !== ".well-known") || /(?:llm-relay|ai-setup)\.js$/.test(relative)) {
       res.writeHead(404); res.end(); return;
     }

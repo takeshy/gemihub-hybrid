@@ -1,6 +1,6 @@
-# Nakazakicho offline map
+# Offline town maps
 
-The town guide offers one walking area around Nakazakicho Station, Osaka,
+The initial walking area surrounds Nakazakicho Station, Osaka,
 135.499–135.511° E and 34.703–34.712° N. The three seed restaurants have
 illustrative pins and explicitly fictional addresses. Other published shops
 without coordinates can still appear in the local directory by area.
@@ -43,6 +43,17 @@ to override the local server or browser. It restarts the browser offline,
 checks rendered map pixels and pins, audits connected navigation and tests
 install/update failure, deletion and eviction. iPhone Safari and Android
 Chrome require separate physical-device testing.
+
+## Publish a walking area
+
+On the hybrid deployment, open `/judge/admin/` and sign in with the allowlisted operator Google account. After upgrading from a version without town management, sign out and back in once. The shared judge login cannot publish towns. The standalone Node guide (`npm start`) and its operator server (`npm run admin`) use the same catalog in the project root. For a standalone server with a custom shop registry, rebuild the pack with `node scripts/build-town-pack.mjs` after building the browser assets. The submission’s `build:finder` command reseeds the project’s demo shop registry.
+
+1. Prepare a local, 256 px raster PMTiles v3 file with street and place labels from redistributable OpenStreetMap data. Use the renderer below with the new extract, a new output file, and the town name as its fourth argument. It reads the bounds from the XML.
+2. Under **Town guides**, choose **Add a new town**. Enter a name and a permanent URL ID, upload the map and select shops from the public directory. Register any missing shops first. Their optional latitude and longitude enable pins inside the map bounds. Shops without a pin stay searchable.
+3. Select **Publish town guide** and follow **Open public guide**. Visitors can bookmark `/?town=<id>` or download the guide and open `/saved/<id>/`. Repeat for another town. Editing a town can reuse its current map. The pack includes only the currently published shops in its selection and must fit within 10 MB. All supported towns use Japan time.
+4. Back up `admin/offline-towns/` in the server data volume along with the public shop registry. It contains the town definitions and uploaded maps. The running Node server reads new publications immediately. A standalone static file export includes only the built-in walking area.
+
+After a finder build, `node tests/town-areas-browser-check.mjs` exercises publication, independent downloads, offline navigation, an update, and deletion with a disposable catalog. Set `CHROMIUM_PATH` to use an installed Chromium.
 
 ## Rebuild the map when its geography changes
 

@@ -825,3 +825,6 @@ body[data-shop-view="open"] #shop-page-status[data-state="loaded"] ~ .shop-page-
 .town-download-dialog button { font: inherit; padding: .55rem .9rem; cursor: pointer; }
 .town-download-dialog { max-width: min(29rem, 90vw); padding: 1.5rem; border: 1px solid #999; border-radius: .75rem; }
 .town-download-dialog::backdrop { background: #18221cb3; }
+
+.town-links { display:flex; flex-wrap:wrap; gap:.4rem 1rem; flex-basis:100%; }
+.town-links [aria-current="page"] { font-weight:700; }

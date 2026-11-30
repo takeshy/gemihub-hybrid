@@ -47,7 +47,7 @@ def read_features(root):
     return sorted(ways, key=lambda way: way[0]), sorted(labels)
 
 
-def render(archive, bounds, ways, labels, fontfile):
+def render(archive, bounds, ways, labels, fontfile, town_name):
     west, south, east, north = bounds
     font = ImageFont.truetype(fontfile, 14, index=0)
     for zoom in range(14, 19):
@@ -93,15 +93,18 @@ def render(archive, bounds, ways, labels, fontfile):
     header = dict(zip(("min_lon_e7", "min_lat_e7", "max_lon_e7", "max_lat_e7"),
                       [round(v*1e7) for v in bounds]))
     archive.finalize(dict(header, tile_compression=Compression.NONE, tile_type=TileType.PNG, center_zoom=16),
-                     {"name": "Nakazakicho", "attribution": "© OpenStreetMap contributors (ODbL 1.0)"})
+                     {"name": town_name, "attribution": "© OpenStreetMap contributors (ODbL 1.0)"})
 
 
 if __name__ == "__main__":
-    source, target, font_path = sys.argv[1:]
+    if len(sys.argv) not in (4, 5):
+        sys.exit("Usage: render-town-map.py SOURCE.osm OUTPUT.pmtiles FONT [TOWN_NAME]")
+    source, target, font_path = sys.argv[1:4]
+    name = sys.argv[4] if len(sys.argv) == 5 else "Nakazakicho"
     xml = ET.parse(source).getroot()
     bbox = xml.find("bounds").attrib
     bounds = [float(bbox[key]) for key in ("minlon", "minlat", "maxlon", "maxlat")]
-    if bounds != [135.499, 34.703, 135.511, 34.712]:
-        raise ValueError("Expected the Nakazakicho walking area")
+    if len(sys.argv) == 4 and bounds != [135.499, 34.703, 135.511, 34.712]:
+        raise ValueError("Pass a town name as the fourth argument for another walking area")
     with write(target) as writer:
-        render(writer, bounds, *read_features(xml), font_path)
+        render(writer, bounds, *read_features(xml), font_path, name)

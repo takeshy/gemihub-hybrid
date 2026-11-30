@@ -57,7 +57,8 @@ test("parent operators require allowed Google accounts; Gmail grants are encrypt
   assert.equal(done.status, 302);
   const session = done.headers.getSetCookie().find(value => value.startsWith("finder_operator=")).split(";")[0];
   const status = await (await fetch(origin + "/api/session", { headers: { Cookie: session } })).json();
-  assert.deepEqual(status, { user: { email }, configured: true });
+  assert.deepEqual(status, { user: { email }, configured: true, canManageTowns: true });
+  assert.equal((await fetch(origin + "/api/offline-towns", { headers: { Cookie: session } })).status, 200);
   const disk = await readFile(join(root, "admin/auth.json"), "utf8");
   assert.equal((await fetch(`${origin}/auth/demo?token=wrong`, { redirect: "manual" })).status, 404);
   assert.equal((await fetch(`${origin}/auth/demo`, { redirect: "manual" })).status, 404);
@@ -65,6 +66,7 @@ test("parent operators require allowed Google accounts; Gmail grants are encrypt
   assert.equal(demo.status, 302);
   const demoSession = demo.headers.getSetCookie().find(value => value.startsWith("finder_operator=")).split(";")[0];
   assert.deepEqual(await (await fetch(origin + "/api/session", { headers: { Cookie: demoSession } })).json(), { user: { email }, configured: true });
+  assert.equal((await fetch(origin + "/api/offline-towns", { method: "PUT", headers: { Origin: origin, Cookie: demoSession } })).status, 403);
   assert.ok(!disk.includes("private-refresh-token")); assert.ok(!disk.includes(session.split("=")[1]));
   assert.equal((await fetch(origin + "/auth.json", { headers: { Cookie: session } })).status, 404);
   assert.equal((await fetch(valid.url, { headers: { Cookie: valid.cookie }, redirect: "manual" })).status, 400);

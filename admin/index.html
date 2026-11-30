@@ -20,6 +20,20 @@
     <section id="site-design" class="panel" hidden aria-labelledby="site-design-heading">
       <div class="section-header"><div><h2 id="site-design-heading">案内ページ</h2><p class="note">街の情報やお店の紹介など、案内ページの見た目や文章をAIに相談して変更できます。</p></div><button id="site-design-toggle" type="button">AIでページを編集</button></div>
     </section>
+    <section id="offline-towns" class="panel" hidden aria-labelledby="offline-towns-heading">
+      <div class="section-header"><h2 id="offline-towns-heading">街案内の管理</h2><button type="button" class="secondary" id="town-refresh">一覧を読み直す</button></div>
+      <label>編集する街<select id="town-select"></select></label>
+      <form id="town-form">
+        <div class="fields">
+          <label>街の名前<input name="townName" required maxlength="80"></label>
+          <label>街のID<input name="townId" required maxlength="48" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="tenma"><span class="note">公開URLに使う英小文字・数字・ハイフン。公開後は変更できません。</span></label>
+          <label class="wide">徒歩用地図（PMTiles）<input type="file" name="townMap" accept=".pmtiles"><span class="note">地名入りのOpenStreetMap由来のラスター地図を選びます。地図の範囲はファイルから読み込みます。地図と店情報を含めて10 MBまで。編集時は空欄で現在の地図を使います。</span></label>
+          <fieldset class="wide"><legend>この街に掲載するお店</legend><div id="town-shops"></div></fieldset>
+        </div>
+        <div class="save-row"><a id="town-public-link" target="_blank" rel="noopener" hidden>街案内を開く ↗</a><button type="submit">街案内を公開</button></div>
+        <p id="town-result" role="status" aria-live="polite"></p>
+      </form>
+    </section>
     <section id="invitations" class="panel" hidden>
       <h2>お店を招待する</h2>
       <p class="note">運営者のGmailから、店主に管理画面への招待メールを送ります。</p>
@@ -78,6 +92,8 @@
           <label>店名<input name="name" required></label>
           <label>エリア<input name="area" placeholder="例: 東京都新宿区" required></label>
           <label class="wide">住所（地図用・任意）<input name="address" maxlength="500" placeholder="例: 神奈川県横浜市港北区大倉山２丁目１０"><span class="note">番地まで入れると地図に表示できます。</span></label>
+          <label>緯度（保存地図用・任意）<input name="latitude" type="number" min="-90" max="90" step="any"></label>
+          <label>経度（保存地図用・任意）<input name="longitude" type="number" min="-180" max="180" step="any"></label>
           <label>ジャンル（編集可）<input name="cuisine" placeholder="例: 雑貨・生活雑貨、和食・炉端焼き" maxlength="80" required></label>
           <label class="wide">紹介文<textarea name="description" rows="3" maxlength="2000" placeholder="お店の特徴や扱っている商品・サービス"></textarea></label>
           <label class="wide">店舗ページURL<input name="pageUrl" type="url" required></label>

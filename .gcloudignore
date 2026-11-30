@@ -36,3 +36,5 @@ site/chat-documents.json.*.tmp
 **/client_secret_*.json
 admin/auth.json
 admin/auth.json.*.tmp
+
+admin/offline-towns/

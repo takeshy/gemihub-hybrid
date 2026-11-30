@@ -1,14 +1,14 @@
 // Shared by the installer, saved viewer and service worker.
-export const savedPath = "/saved/nakazaki/";
-const workerPath = "/town-sw.js?entry=5";
-const control = "gemihub-nakazaki-state";
-const prefix = "gemihub-nakazaki-pack-";
-const pointer = savedPath + "active";
-const required = ["index.html", "viewer.js", "viewer.css", "nakazaki.pmtiles", "shops.json", "licenses.txt"];
+import { pageTown, townPaths } from "./town-area.js";
+
+const currentTown = () => pageTown(new URL(location.href));
+export const savedPath = townPaths().savedPath;
+const workerPath = "/town-sw.js?entry=6";
 const types = { html: "text/html; charset=utf-8", js: "text/javascript", css: "text/css", json: "application/json", txt: "text/plain; charset=utf-8" };
 
-function validate(pack) {
-  if (pack?.areaId !== "nakazaki" || pack.formatVersion !== 1 || pack.timeZone !== "Asia/Tokyo" ||
+function validate(pack, id) {
+  const required = ["index.html", "viewer.js", "viewer.css", townPaths(id).mapFile, "shops.json", "licenses.txt"];
+  if (pack?.areaId !== id || pack.formatVersion !== 1 || pack.timeZone !== "Asia/Tokyo" ||
       !Number.isFinite(Date.parse(pack.asOf)) || !/^[a-f0-9]{64}$/.test(pack.version) ||
       !Array.isArray(pack.bounds) || pack.bounds.length !== 4 || !pack.bounds.every(Number.isFinite) ||
       !Array.isArray(pack.files) || pack.files.length !== required.length ||
@@ -19,33 +19,34 @@ function validate(pack) {
   return pack;
 }
 
-export async function checkPack(signal) {
-  const response = await fetch("/town-pack/manifest.json", { cache: "no-store", signal });
+export async function checkPack(signal, id = currentTown()) {
+  const response = await fetch(townPaths(id).packPath + "manifest.json", { cache: "no-store", signal });
   if (!response.ok) throw new Error("配信情報を取得できません。");
-  return validate(await response.json());
+  return validate(await response.json(), id);
 }
 
-export async function activePack() {
+export async function activePack(id = currentTown()) {
+  const { control, prefix, savedPath } = townPaths(id);
   if (!await caches.has(control)) return null;
-  const response = await (await caches.open(control)).match(pointer);
+  const response = await (await caches.open(control)).match(savedPath + "active");
   if (!response) return null;
   const { name, pack } = await response.json();
-  validate(pack);
+  validate(pack, id);
   if (!name.startsWith(prefix) || !await caches.has(name)) return null;
   const cache = await caches.open(name);
   const keys = new Set((await cache.keys()).map(key => new URL(key.url).pathname));
-  return required.every(file => keys.has(savedPath + file)) ? { name, pack, cache } : null;
+  return pack.files.every(file => keys.has(savedPath + file.name)) ? { name, pack, cache } : null;
 }
 
 export async function readSavedTown() {
   if (!globalThis.caches) return null;
   const active = await activePack();
   if (!active) return null;
-  const response = await active.cache.match(savedPath + "shops.json");
+  const response = await active.cache.match(townPaths(active.pack.areaId).savedPath + "shops.json");
   return response && { asOf: active.pack.asOf, shops: await response.json() };
 }
 
-async function clean(keep) {
+async function clean(prefix, keep) {
   for (const name of await caches.keys()) {
     if (name.startsWith(prefix) && name !== keep) await caches.delete(name);
   }
@@ -73,8 +74,8 @@ export async function workerReady() {
   });
 }
 
-async function downloadFile(file, signal, progress) {
-  const response = await fetch("/town-pack/" + file.name + "?v=" + file.sha256,
+async function downloadFile(packPath, file, signal, progress) {
+  const response = await fetch(packPath + file.name + "?v=" + file.sha256,
     { signal, cache: "no-store", redirect: "error" });
   if (!response.ok || !response.body) throw new Error("ファイルを取得できません。");
   const reader = response.body.getReader();
@@ -99,34 +100,37 @@ async function downloadFile(file, signal, progress) {
 }
 
 export async function installPack(pack, previousVersion, signal, progress) {
-  validate(pack);
+  const id = pack.areaId;
+  validate(pack, id);
+  const { control, prefix, savedPath, packPath } = townPaths(id);
   return navigator.locks.request(control, { signal }, async () => {
-    const previous = await activePack();
+    const previous = await activePack(id);
     if (previous?.pack.version === pack.version) { await workerReady(); return; }
     if (previous?.pack.version !== previousVersion) throw new Error("保存版が別のタブで変更されました。");
-    await clean(previous?.name); // Recover partial staging caches after a browser shutdown.
+    await clean(prefix, previous?.name); // Recover partial staging caches after a browser shutdown.
     const name = prefix + crypto.randomUUID();
     try {
       await workerReady();
       const cache = await caches.open(name);
       for (const file of pack.files) {
-        const response = await downloadFile(file, signal, progress);
+        const response = await downloadFile(packPath, file, signal, progress);
         await cache.put(savedPath + file.name, response);
       }
       const state = await caches.open(control);
       signal.throwIfAborted();
-      await state.put(pointer, Response.json({ name, pack }));
+      await state.put(savedPath + "active", Response.json({ name, pack }));
     } catch (error) {
       await caches.delete(name);
       throw error;
     }
-    await clean(name);
+    await clean(prefix, name);
   });
 }
 
-export async function deletePack() {
+export async function deletePack(id = currentTown()) {
+  const { control, prefix } = townPaths(id);
   await navigator.locks.request(control, async () => {
     await caches.delete(control);
-    await clean();
+    await clean(prefix);
   });
 }

@@ -1,0 +1,33 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { townCatalog } from "../scripts/town-catalog.mjs";
+import { publicSnapshot } from "../scripts/town-pack.mjs";
+
+test("operator publications survive restart and failed edits leave the last working version in place", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "town-catalog-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const catalog = townCatalog(dir);
+  const [original] = await catalog.list();
+  const bytes = await readFile(new URL("../offline/nakazaki.pmtiles", import.meta.url));
+  const shops = [{ id: "one", pageUrl: "https://example.com/", coordinates: [130, 32] }];
+  const input = { id:"second", name:"Second", revision:null, shopIds:["one"], mapBase64:bytes.toString("base64") };
+  const publish = (input, check = async () => {}) => catalog.publish(input, shops, check);
+  const published = await publish(input);
+  assert.deepEqual(published.bounds, original.bounds);
+  assert.deepEqual(await readFile(catalog.mapPath("second", published.map.sha256)), bytes);
+  assert.deepEqual(await townCatalog(dir).get("second"), published);
+  assert.equal(JSON.parse(publicSnapshot(shops, published))[0].coordinates, null);
+  assert.deepEqual(JSON.parse(publicSnapshot([], published)), []);
+  await assert.rejects(publish(input), {status:409});
+  const update = { ...input, revision:published.revision, mapBase64:undefined };
+  await assert.rejects(publish({...update, mapBase64:"aGVsbG8="}), /PMTiles/);
+  await assert.rejects(publish({...update, shopIds:["withdrawn"]}), /published directory/);
+  await assert.rejects(publish(update, async () => { throw Error("Too large"); }), /Too large/);
+  assert.deepEqual(await catalog.get("second"), published);
+  const edits = await Promise.allSettled([publish(update), publish(update)]);
+  assert.equal(edits.filter(result => result.status === "fulfilled").length, 1);
+  assert.deepEqual(await catalog.get("nakazaki"), original);
+});

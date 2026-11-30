@@ -11,10 +11,13 @@ const node = (tag, content, className) => {
   return element;
 };
 
+const townShopIds = globalThis.document?.body?.dataset?.townShops;
+const selectedShops = townShopIds && new Set(JSON.parse(townShopIds));
+
 export class App {
   static inquiries = null;
   static shopFrame = null;
-  static page = new FinderPage(shops, {
+  static page = new FinderPage(selectedShops ? shops.filter(shop => selectedShops.has(shop.id)) : shops, {
     // Leave the tool receipt time to reach the chat before leaving this document.
     navigate: url => setTimeout(() => location.assign(url), 100),
     onChange: kind => { if (typeof document !== "undefined") App.render(kind); },

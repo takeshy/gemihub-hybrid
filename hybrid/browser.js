@@ -281,8 +281,8 @@ export function mountHybridControls(engine, connection) {
   const device = document.createElement("p"); device.setAttribute("role", "status");
   // Chrome downloads Gemini Nano on the first preparation; no flag or relaunch is needed for text.
   const intro = document.createElement("p");
-  intro.textContent = label("「端末内AIを準備する」を押すと、Gemini Nanoをダウンロードします。初回は数分かかることがあります。町案内で「中崎町をダウンロード」も済ませておくと、圏外でも「保存した街を開く」から、店の営業時間や住所についてNanoに質問できます。Nanoは端末に保存した店情報を使って答えます。",
-    "Select “Prepare on-device AI” to download Gemini Nano. The first download may take a few minutes. In the town guide, also select “Download Nakazakicho”. Once both are ready, choose “Open saved town” to ask Nano about saved shop details, such as opening hours, even while offline.");
+  intro.textContent = label("「端末内AIを準備する」を押すと、Gemini Nanoをダウンロードします。初回は数分かかることがあります。町案内で街のダウンロードも済ませておくと、圏外でも「保存した街を開く」から、店の営業時間や住所についてNanoに質問できます。Nanoは端末に保存した店情報を使って答えます。",
+    "Select “Prepare on-device AI” to download Gemini Nano. The first download may take a few minutes. Save your town’s map and shop details before you go. Once both are ready, choose “Open saved town” to ask Nano about saved shop details, such as opening hours, even while offline.");
   panel.append(intro, prepare, device, requirements);
   const close = document.getElementById("ai-setup-close");
   dialog.insertBefore(panel, close?.parentElement === dialog ? close : null);
@@ -445,8 +445,8 @@ export function mountHybridControls(engine, connection) {
       ? "On-device AI can answer questions about shop hours and addresses offline, with no call limit."
       : "端末内AIなら、圏外でもお店の営業時間や住所を何度でも聞けます。";
     usage.append(offline, usage.lang === "en"
-      ? " To use it offline, save Nakazakicho and set up Gemini Nano in Chrome on a supported computer."
-      : "中崎町を保存し、対応するパソコンのChromeでGemini Nanoを準備してください。");
+      ? " To use it offline, save the town guide and set up Gemini Nano in Chrome on a supported computer."
+      : "街を保存し、対応するパソコンのChromeでGemini Nanoを準備してください。");
   } else {
     usage.append(usage.lang === "en" ? "On-device AI has no call limit." : "端末内AIは何度でも使えます。");
   }

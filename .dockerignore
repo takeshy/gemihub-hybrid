@@ -36,3 +36,4 @@ admin/chat-documents.json.*.tmp
 site/chat-documents.json
 site/chat-documents.json.*.tmp
 **/judge.env
+admin/offline-towns/

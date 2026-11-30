@@ -1,4 +1,8 @@
 // Keep the official static host intact; add the local managed-AI API beside it.
+import { resolve } from "node:path";
+import { townCatalog } from "./town-catalog.mjs";
+import { townPublisher } from "./town-publisher.mjs";
+import { loadTownData } from "./town-mcp.mjs";
 import { spawn } from "node:child_process";
 import { createServer, request } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -13,6 +17,9 @@ for (let i = 0; i < args.length; i++) {
 }
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid port");
 const root = fileURLToPath(new URL("../", import.meta.url));
+const site = resolve(root, "site");
+const serveTown = townPublisher({ site, catalog: townCatalog(root),
+  publishedShops: async () => (await loadTownData({ siteDir: site, requireRegistry: true })).shops });
 const vendor = spawn(process.execPath, ["vendor/agentify-website/scripts/serve_site.mjs", "site", "--port", "0"], { cwd: root, stdio: ["ignore", "pipe", "inherit"] });
 let server, stopping = false;
 function stop(code) { if (stopping) return; stopping = true; process.exitCode = code; server?.closeAllConnections(); server?.close(); vendor.kill("SIGTERM"); }
@@ -31,6 +38,11 @@ try {
     if (await ai.handle(req, res, hosts.map(host => `http://${host}`))) return;
     const incoming = new URL(req.url, "http://local.invalid");
     if (incoming.origin !== "http://local.invalid") { res.writeHead(400); res.end(); return; }
+    try {
+      if (await serveTown(req, res, incoming)) return;
+    } catch {
+      res.writeHead(503); res.end("Town guide unavailable"); return;
+    }
     const target = new URL(upstream); target.pathname = incoming.pathname; target.search = incoming.search;
     const proxy = request(target, { headers: req.headers, method: req.method }, response => { res.writeHead(response.statusCode, response.headers); response.pipe(res); });
     proxy.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end(); });

@@ -11,6 +11,11 @@ import { createSiteDesignGenerator } from "./site-editor-ai.mjs";
 import { createSiteImages } from "./site-images.mjs";
 import { createSiteCapture } from "./site-capture.mjs";
 import { createChatDocuments, createDocumentImporter } from "./chat-documents.mjs";
+import { townPaths } from "../site/town-area.js";
+import { townCatalog } from "../scripts/town-catalog.mjs";
+import { checkTownSize } from "../scripts/town-publisher.mjs";
+import { loadTownData } from "../scripts/town-mcp.mjs";
+import { publicSnapshot } from "../scripts/town-pack.mjs";
 import { translateAdminMessage } from "./i18n.js";
 import { localizeAdminHtml } from "./localize-html.mjs";
 
@@ -29,7 +34,7 @@ async function body(req, limit = 1024 * 1024) {
   catch { throw new Error("JSONを読み込めませんでした"); }
 }
 
-export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToPath(new URL("../", import.meta.url)), production = false, store = createShopStore({ root, production }), resolver = resolveShop, geminiApiKey = process.env.GEMINI_API_KEY || "", cuisineSuggester = suggestCuisine, basePath = "", locale = "ja", enableSiteEditor = true, auth = createGoogleAuth({ root, basePath }), integrationSecret = process.env.PARENT_INTEGRATION_SECRET || "", shopOrigin = process.env.SHOP_ADMIN_ORIGIN || "http://127.0.0.1:3000", publicOrigin = process.env.PARENT_ORIGIN?.startsWith("https://") ? process.env.PARENT_ORIGIN : "", finderUrl = process.env.AGENT_PARENT_URL || "http://localhost:8090", fetch: fetchImpl = globalThis.fetch, capture = createSiteCapture() } = {}) {
+export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToPath(new URL("../", import.meta.url)), production = false, store = createShopStore({ root, production }), publishedTownShops, resolver = resolveShop, geminiApiKey = process.env.GEMINI_API_KEY || "", cuisineSuggester = suggestCuisine, basePath = "", locale = "ja", enableSiteEditor = true, auth = createGoogleAuth({ root, basePath }), integrationSecret = process.env.PARENT_INTEGRATION_SECRET || "", shopOrigin = process.env.SHOP_ADMIN_ORIGIN || "http://127.0.0.1:3000", publicOrigin = process.env.PARENT_ORIGIN?.startsWith("https://") ? process.env.PARENT_ORIGIN : "", finderUrl = process.env.AGENT_PARENT_URL || "http://localhost:8090", fetch: fetchImpl = globalThis.fetch, capture = createSiteCapture() } = {}) {
   const external = publicOrigin ? new URL(publicOrigin) : null;
   if (external && (external.origin !== publicOrigin || (external.protocol !== "https:" &&
       !(external.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(external.hostname)))))
@@ -37,6 +42,12 @@ export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToP
   if (basePath && !/^\/(?:[a-z0-9-]+\/)*[a-z0-9-]+$/.test(basePath)) throw new Error("Invalid admin base path");
   const siteEditor = enableSiteEditor ? createSiteEditor({ root, configured: !!geminiApiKey, generate: createSiteDesignGenerator({ apiKey: geminiApiKey, fetch: fetchImpl, locale }) }) : null;
   const siteImages = enableSiteEditor ? createSiteImages({ root }) : null;
+  const towns = townCatalog(root);
+  const buildSiteDir = fileURLToPath(new URL("../site/", import.meta.url));
+  const publicSiteDir = resolve(root, "site");
+  const townShops = publishedTownShops ?? (async () => (await loadTownData({
+    siteDir: publicSiteDir, factsDir: buildSiteDir, requireRegistry: true,
+  })).shops);
   const chatDocuments = createChatDocuments({ root });
   const importDocument = createDocumentImporter({ apiKey: geminiApiKey, fetch: fetchImpl });
   const publicPage = new URL(finderUrl);
@@ -73,7 +84,7 @@ export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToP
     if (resolved.choices) resolved = await resolver(page.href, { ...options, networkIndex: 0 });
     const name = typeof input.name === "string" ? input.name.trim().slice(0, 100) : "";
     const industry = Object.hasOwn(industryLabels, input.industry) ? input.industry : existing?.industry;
-    const shop = { ...resolved.shop, ...(industry ? { industry } : {}), name: resolved.shop.name || name || (locale === "en" ? "New shop" : "新しいお店"),
+    const shop = { ...(existing?.coordinates && { coordinates: existing.coordinates }), ...resolved.shop, ...(industry ? { industry } : {}), name: resolved.shop.name || name || (locale === "en" ? "New shop" : "新しいお店"),
       area: resolved.shop.area || (locale === "en" ? "Not specified" : "未設定"),
       cuisine: resolved.shop.cuisine || industryLabels[industry] || industryLabels.other };
     const shops = existing ? current.shops.map(item => item.id === existing.id ? shop : item) : [...current.shops, shop];
@@ -160,9 +171,25 @@ export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToP
         return await auth.demo(res, url, origin, input?.invite ?? "");
       }
       const user = auth ? await auth.session(req) : { email: "test-operator@example.com" };
-      if (req.method === "GET" && url.pathname === "/api/session") return send(200, auth ? auth.status(user) : { user, configured: true });
+      if (req.method === "GET" && url.pathname === "/api/session") return send(200, auth ? auth.status(user) : { user, configured: true, canManageTowns: true });
       if (req.method === "POST" && url.pathname === "/api/logout") { if (auth) await auth.logout(req, res, origin); return send(200, { ok: true }); }
       if (url.pathname.startsWith("/api/") && !user) return send(401, { error: "運営者としてGoogleにログインしてください" });
+      if (url.pathname === "/api/offline-towns") {
+        if (auth && !user?.canManageTowns) return send(403, { error: "Sign in with the operator Google account to publish towns." });
+        const { shops } = await store.get();
+        if (req.method === "GET") {
+          const areas = (await towns.list()).map(area => ({
+            ...area, home: townPaths(area.id).home,
+            shopIds: area.shopIds ?? JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id),
+          }));
+          return send(200, { areas, shops: shops.map(({ id, name }) => ({ id, name })), publicUrl: publicPage.origin });
+        }
+        if (req.method === "PUT") {
+          const input = await body(req, 14 * 1024 * 1024);
+          return send(200, await towns.publish(input, shops, async area =>
+            checkTownSize(area, await townShops(), buildSiteDir, publicSiteDir)));
+        }
+      }
       if (req.method === "GET" && url.pathname === "/api/chat-documents")
         return send(200, { ...await chatDocuments.get(), pdfImportAvailable: !!geminiApiKey });
       if (req.method === "POST" && url.pathname === "/api/chat-documents/import") return send(200, await importDocument(await body(req, 8 * 1024 * 1024)));
@@ -226,7 +253,7 @@ export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToP
       }
       const match = url.pathname.match(/^\/api\/shops\/([^/]+)$/);
       if (req.method === "DELETE" && match) return send(200, await store.delete(decodeURIComponent(match[1]), req.headers["if-match"]));
-      const assets = { "/i18n.js": ["i18n.js", "text/javascript"], "/en.json": ["en.json", "application/json"], "/chat-documents-ui.js": ["chat-documents-ui.js", "text/javascript"], "/page-editor": ["dist/index.html", "text/html"], "/editor.js": ["dist/editor.js", "text/javascript"], "/editor.css": ["dist/editor.css", "text/css"], "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/admin.js": ["admin.js", "text/javascript"], "/site-editor.js": ["site-editor.js", "text/javascript"], "/admin.css": ["admin.css", "text/css"], "/shop-data.js": ["../site/shop-data.js", "text/javascript"] };
+      const assets = { "/offline-towns.js": ["offline-towns.js", "text/javascript"], "/i18n.js": ["i18n.js", "text/javascript"], "/en.json": ["en.json", "application/json"], "/chat-documents-ui.js": ["chat-documents-ui.js", "text/javascript"], "/page-editor": ["dist/index.html", "text/html"], "/editor.js": ["dist/editor.js", "text/javascript"], "/editor.css": ["dist/editor.css", "text/css"], "/": ["index.html", "text/html"], "/index.html": ["index.html", "text/html"], "/admin.js": ["admin.js", "text/javascript"], "/site-editor.js": ["site-editor.js", "text/javascript"], "/admin.css": ["admin.css", "text/css"], "/shop-data.js": ["../site/shop-data.js", "text/javascript"] };
       if (["GET", "HEAD"].includes(req.method) && Object.hasOwn(assets, url.pathname)) {
         const [file, type] = assets[url.pathname];
         let data = await readFile(new URL(file, import.meta.url));

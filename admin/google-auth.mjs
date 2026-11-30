@@ -47,10 +47,10 @@ export function createGoogleAuth({ root, env = process.env, basePath = "", oauth
       if (!id) return null;
       return transact(data => {
         const session = data.sessions[digest(id)];
-        return session && session.expires > Date.now() && admins.has(session.email) ? { email: session.email } : null;
+        return session && session.expires > Date.now() && admins.has(session.email) ? { email: session.email, ...(session.operatorLogin && { canManageTowns: true }) } : null;
       });
     },
-    status(user) { return { user, configured, ...(!configured ? { setupMessage: "運営者のGoogleログインがまだ設定されていません。" } : {}) }; },
+    status(user) { return { user: user && { email: user.email }, configured, ...(user?.canManageTowns && { canManageTowns: true }), ...(!configured ? { setupMessage: "運営者のGoogleログインがまだ設定されていません。" } : {}) }; },
     async begin(res, origin) {
       if (!configured) fail(503, "運営者のGoogleログイン設定が必要です。");
       if (env.PARENT_ORIGIN && env.PARENT_ORIGIN.replace(/\/$/, "") !== origin) {
@@ -87,7 +87,7 @@ export function createGoogleAuth({ root, env = process.env, basePath = "", oauth
         if (!refresh) fail(400, "Gmailの権限を再承認してください。");
         data.accounts[email] = { refresh };
         data.sender = email;
-        data.sessions[digest(id)] = { email, expires: Date.now() + 8 * 3600000 };
+        data.sessions[digest(id)] = { email, operatorLogin: true, expires: Date.now() + 8 * 3600000 };
       });
       res.setHeader("Set-Cookie", [sessionCookie(origin, "finder_oauth", "", 0), sessionCookie(origin, "finder_operator", id, 8 * 3600)]);
       res.writeHead(302, { Location: `${basePath}/` }); res.end();

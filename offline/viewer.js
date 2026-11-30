@@ -1,7 +1,8 @@
 import maplibregl from "maplibre-gl";
 import { FileSource, PMTiles } from "pmtiles";
 import "./viewer.css";
-import { activePack, deletePack, savedPath } from "../site/town-storage.js";
+import { activePack, deletePack } from "../site/town-storage.js";
+import { townPaths } from "../site/town-area.js";
 import { bindDownload } from "../site/town-download.js";
 import { bindSavedNano } from "./nano-ui.js";
 import { hoursAt, scheduleText, tokyoDateTime } from "./hours.js";
@@ -65,7 +66,7 @@ function shopCard(shop, when) {
 }
 
 async function showMap(blob, bounds, selectShop) {
-  const archive = new PMTiles(new FileSource(new File([blob], "nakazaki.pmtiles")));
+  const archive = new PMTiles(new FileSource(new File([blob], "map.pmtiles")));
   const header = await archive.getHeader();
   maplibregl.addProtocol("town", async ({ url }, controller) => {
     const tile = /^town:\/\/map\/(\d+)\/(\d+)\/(\d+)$/.exec(url);
@@ -75,7 +76,8 @@ async function showMap(blob, bounds, selectShop) {
     return { data: result.data };
   });
   const map = new maplibregl.Map({ container: "map", attributionControl: false,
-    center: [(bounds[0]+bounds[2])/2, (bounds[1]+bounds[3])/2], zoom: 15.5, minZoom: 13, maxZoom: 18,
+    center: [(bounds[0]+bounds[2])/2, (bounds[1]+bounds[3])/2], zoom: Math.min(header.maxZoom, Math.max(header.minZoom, 15.5)),
+    minZoom: Math.max(0, header.minZoom - 1), maxZoom: Math.min(24, Math.max(header.maxZoom, header.minZoom + 1)),
     renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0,
     style: { version: 8, sources: {
       base: { type: "raster", tiles: ["town://map/{z}/{x}/{y}"], tileSize: 256, bounds, minzoom: header.minZoom, maxzoom: header.maxZoom },
@@ -101,7 +103,9 @@ async function showMap(blob, bounds, selectShop) {
 async function start() {
   const active = await activePack();
   if (!active) { location.reload(); return; }
-  const fromCache = name => active.cache.match("/saved/nakazaki/" + name);
+  const { savedPath, mapFile } = townPaths(active.pack.areaId);
+  const townName = active.pack.areaName || "Nakazakicho";
+  const fromCache = name => active.cache.match(savedPath + name);
   const shops = await (await fromCache("shops.json")).json();
   const stamp = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", year: "numeric", month: "long",
     day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(active.pack.asOf));
@@ -127,13 +131,13 @@ async function start() {
     location.hash = "registered-shops";
     el("query").focus({ preventScroll: true });
   });
-  bindDownload(el("update"), () => location.reload());
+  bindDownload(el("update"), () => location.replace(savedPath), { id: active.pack.areaId, name: townName });
   el("online").onclick = event => {
     event.preventDefault();
     openOnline(el("online").href, el("online"), true);
   };
   el("remove").onclick = async () => {
-    if (window.confirm("Remove the saved Nakazakicho map and shop details from this device?")) {
+    if (window.confirm(`Remove the saved ${townName} map and shop details from this device?`)) {
       try {
         await deletePack();
         map?.remove();
@@ -143,7 +147,7 @@ async function start() {
     }
   };
   try {
-    map = await showMap(await (await fromCache("nakazaki.pmtiles")).blob(), active.pack.bounds, id => {
+    map = await showMap(await (await fromCache(mapFile)).blob(), active.pack.bounds, id => {
       const card = el("shop-" + id);
       if (card) { card.open = true; card.scrollIntoView({ block: "start" }); }
     });

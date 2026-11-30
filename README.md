@@ -144,6 +144,12 @@ In **Ask the town guide**, select **Download Nakazakicho** over Wi-Fi or mobile 
 - **Check for updates.** Opening the saved guide does not check for updates. While connected, select **Check for updates**. The dialog tells you whether your copy is current. If an update is available, it shows the download size and waits for **Start download**. You can keep using the previous version if the update fails. **Remove from device** deletes the saved copy.
 - **Ask about shops offline.** Separately, set up Gemini Nano in desktop Chrome on a supported computer. Ask “Which cafés are open on Sunday evening?” Nano interprets the question, and the guide checks saved hours and exceptions in Osaka time. The online chat also uses saved facts for standalone shop questions and shows their snapshot time. Offline questions use only the on-device model.
 
+### Publish another town
+
+Sign in to `/judge/admin/` with the operator Google account. Under **Town guides → Choose a town → Add a new town**, enter the display name and permanent ID (for example, `tenma`). Upload a labelled, OpenStreetMap-derived raster PMTiles v3 file, select the published shops to include, and choose **Publish town guide**. To place a shop pin, enter its latitude and longitude in the shop editor.
+
+The public guide appears at `/?town=tenma` and the saved guide at `/saved/tenma/`. Nakazakicho keeps `/` and `/saved/nakazaki/`. Each guide has its own download, updates and removal. On-device questions use the current town’s saved directory.
+
 [Map build and verification](offline/README.md)
 
 ## Core Stack

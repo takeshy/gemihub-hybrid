@@ -57,11 +57,11 @@ export async function backfillTownIndustries(server) {
   }
 }
 
-export async function startTownAdmin({ origin, shopOrigin = origin, data, shopPort, townPort, env = process.env, auth }) {
+export async function startTownAdmin({ origin, shopOrigin = origin, data, shopPort, townPort, publishedTownShops, env = process.env, auth }) {
   const publicUrl = new URL("/?guide=1", origin);
   const server = createAdminServer({
     root: data, production: origin.startsWith("https:"), publicOrigin: origin, basePath: adminPath, locale: "en",
-    enableSiteEditor: false,
+    enableSiteEditor: false, publishedTownShops,
     finderUrl: publicUrl.href, shopOrigin, integrationSecret: env.PARENT_INTEGRATION_SECRET,
     geminiApiKey: env.HYBRID_TOWN_GEMINI_API_KEY || "",
     ...(auth && { auth }),

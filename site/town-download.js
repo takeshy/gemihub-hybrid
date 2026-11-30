@@ -1,4 +1,6 @@
-import { activePack, checkPack, installPack, savedPath, workerReady } from "./town-storage.js";
+import { activePack, checkPack, installPack, workerReady } from "./town-storage.js";
+
+import { defaultTown, pageTown, townPaths } from "./town-area.js";
 
 const downloadCopy = {
   ja: {
@@ -55,22 +57,26 @@ function downloadLanguage(button) {
   return /^en(?:-|$)/i.test(button.closest("[lang]")?.lang) ? "en" : "ja";
 }
 
-export function bindDownload(button, afterSave) {
+export function bindDownload(button, afterSave, town = defaultTown) {
   if (!button) return;
   const language = downloadLanguage(button);
   const copy = downloadCopy[language];
+  const { savedPath } = townPaths(town.id);
   button.addEventListener("click", async () => {
     const dialog = document.createElement("dialog");
     dialog.className = "town-download-dialog";
     dialog.lang = language;
-    dialog.setAttribute("aria-label", copy.title);
-    dialog.innerHTML = `<h2>${copy.title}</h2>
-      <p>${copy.area}</p>
+    dialog.setAttribute("aria-labelledby", "town-dialog-heading");
+    dialog.innerHTML = `<h2 id="town-dialog-heading"></h2>
+      <p class="area"></p>
       <p class="size"></p><p>${copy.wifi}</p><p class="cell" hidden>${copy.cellular}</p>
       <progress hidden aria-label="${copy.progress}"></progress><p role="status"></p>
       <button class="confirm" disabled>${copy.start}</button> <button class="close">${copy.cancel}</button>
       <p class="saved" hidden>${copy.openHint}<br><a href="${savedPath}">${copy.open}</a><br><small></small></p>`;
     const el = selector => dialog.querySelector(selector);
+    const custom = town.id !== defaultTown.id || town.name !== defaultTown.name;
+    el("h2").textContent = custom ? (language === "en" ? "Download " + town.name : town.name + "のダウンロード") : copy.title;
+    el(".area").textContent = custom ? (language === "en" ? "Walking map, shop pins, descriptions and opening hours." : "徒歩用の地図、店舗のピン・紹介・営業時間。") : copy.area;
     const message = el("[role=status]");
     const progress = el("progress"), confirm = el(".confirm"), close = el(".close");
     const controller = new AbortController();
@@ -112,9 +118,18 @@ export function bindDownload(button, afterSave) {
     try {
       if (!window.isSecureContext || !navigator.serviceWorker || !window.caches || !navigator.locks)
         throw new Error(copy.unsupported);
-      const previous = await activePack();
+      const previous = await activePack(town.id);
       previousVersion = previous?.pack.version;
-      pack = await checkPack(controller.signal);
+      pack = await checkPack(controller.signal, town.id);
+      if (custom || pack.bounds.some((value, i) => value !== defaultTown.bounds[i])) {
+        const [west, south, east, north] = pack.bounds;
+        const km = value => new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(value);
+        const width = km((east - west) * 111.32 * Math.cos((north + south) * Math.PI / 360));
+        const height = km((north - south) * 111.32);
+        el(".area").textContent = language === "en"
+          ? `Save a walking map of ${pack.areaName} (about ${width} × ${height} km), with place names, shop pins, descriptions, opening hours and shop links.`
+          : `${pack.areaName}の徒歩用地図（約${width} × ${height} km）、地名、店舗のピン・紹介・営業時間・リンクを保存します。`;
+      }
       const mb = (pack.totalBytes / 1_000_000).toFixed(2);
       const bytes = pack.totalBytes.toLocaleString(language);
       el(".size").textContent = language === "en" ? `${copy.size}: ${mb} MB (${bytes} bytes)` :
@@ -136,14 +151,16 @@ export function bindDownload(button, afterSave) {
 }
 const townButton = document.getElementById("town-download");
 if (townButton) {
+  const town = { id: pageTown(new URL(location.href)), name: townButton.dataset.townName || defaultTown.name };
+  const { savedPath } = townPaths(town.id);
   const copy = downloadCopy[downloadLanguage(townButton)];
   const openTown = townButton.closest(".town-save")?.querySelector("a");
   if (openTown) openTown.href = savedPath;
   async function displayLocalStatus() {
-    const saved = window.caches && await activePack().catch(() => null);
+    const saved = window.caches && await activePack(town.id).catch(() => null);
     document.getElementById("town-saved-status").hidden = !saved;
     if (openTown) openTown.hidden = !saved;
-    townButton.textContent = saved ? copy.checkUpdate : copy.download;
+    townButton.textContent = saved ? copy.checkUpdate : (townButton.dataset.townName ? "Download " + town.name : copy.download);
     // Older installations may have only a directory-scoped saved-page worker.
     if (saved) {
       const reg = await navigator.serviceWorker?.getRegistration("/");
@@ -151,7 +168,7 @@ if (townButton) {
         await workerReady().catch(() => {});
     }
   }
-  bindDownload(townButton, displayLocalStatus);
+  bindDownload(townButton, displayLocalStatus, town);
   window.addEventListener("pageshow", event => { if (event.persisted) displayLocalStatus(); });
   displayLocalStatus();
 }

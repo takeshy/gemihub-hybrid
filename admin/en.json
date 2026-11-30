@@ -284,5 +284,21 @@
   "{0}〜{1}名": "{0}–{1} guests",
   "席のみ{0}": "Table-only reservations {0}",
   "可": "available",
-  "不可": "unavailable"
+  "不可": "unavailable",
+  "街案内の管理": "Town guides",
+  "編集する街": "Choose a town",
+  "街の名前": "Town name",
+  "街のID": "Town ID",
+  "公開URLに使う英小文字・数字・ハイフン。公開後は変更できません。": "Use lowercase letters, numbers and hyphens. The ID is part of the permanent guide URL.",
+  "徒歩用地図（PMTiles）": "Walking map (PMTiles)",
+  "地名入りのOpenStreetMap由来のラスター地図を選びます。地図の範囲はファイルから読み込みます。地図と店情報を含めて10 MBまで。編集時は空欄で現在の地図を使います。": "Upload an OpenStreetMap-derived raster map with place labels. The file sets the walking area. The complete download must fit within 10 MB. Leave the file empty to keep the current map.",
+  "この街に掲載するお店": "Shops in this guide",
+  "街案内を開く ↗": "Open public guide ↗",
+  "街案内を公開": "Publish town guide",
+  "新しい街を追加": "Add a new town",
+  "街案内を公開しました。": "Town guide published.",
+  "地図は10 MB以内にしてください。": "The map must fit within 10 MB.",
+  "緯度（保存地図用・任意）": "Latitude (saved map, optional)",
+  "経度（保存地図用・任意）": "Longitude (saved map, optional)",
+  "緯度と経度の両方を入力してください。": "Enter both latitude and longitude."
 }
