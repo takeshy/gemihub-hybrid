@@ -178,9 +178,12 @@ export function createAdminServer({ root = process.env.PARENT_ROOT || fileURLToP
         if (auth && !user?.canManageTowns) return send(403, { error: "街案内を公開するには、運営者のGoogleアカウントでログインしてください。" });
         const { shops } = await store.get();
         if (req.method === "GET") {
-          const areas = (await towns.list()).map(area => ({
-            ...area, home: townPaths(area.id).home,
-            shopIds: area.shopIds ?? JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id),
+          // The registry may be unavailable (a fresh data volume): fall back to the stored directory for the preview.
+          const published = await townShops().catch(error => { console.error("Town shops unavailable:", error.message); return shops; });
+          // A computed selection is marked so republishing unchanged keeps the town on its area rule.
+          const areas = (await towns.list({ includeBroken: true })).map(area => area.broken ? { ...area, shopIds: [] } : ({
+            ...area, home: townPaths(area.id).home, shopIdsComputed: !area.shopIds,
+            shopIds: area.shopIds ?? JSON.parse(publicSnapshot(published, area)).map(shop => shop.id),
           }));
           return send(200, { areas, shops: shops.map(({ id, name }) => ({ id, name })), publicUrl: publicPage.origin });
         }

@@ -30,5 +30,15 @@ export function downloadTownLabel(name, language) {
 }
 // The saved-page placeholder for a town other than the original, as served online and by the worker.
 export function emptyTownPage(html, id) {
-  return id === defaultTown.id ? html : html.replaceAll("/?online=1", townPaths(id).home).replaceAll("Nakazakicho", "this town");
+  return id === defaultTown.id ? html : html.replaceAll("/?online=1", townPaths(id).home)
+    .replaceAll("Saved Nakazakicho guide", "Saved town guide").replaceAll("Nakazakicho", "this town");
+}
+
+// Headings for a renamed or added town, in the language of the page they are written into.
+export function townHeadings(name, language) {
+  return language === "en"
+    ? { hero: name + " town guide", title: name + " | Town guide", saved: name + " | Saved guide",
+        save: "Save " + name + " over Wi-Fi or mobile data to browse its map and shop details offline." }
+    : { hero: name + "の街案内", title: name + " | 街案内", saved: name + " | 保存した街案内",
+        save: name + "をWi-Fiやモバイル通信で保存すると、地図とお店の情報をオフラインでも見られます。" };
 }

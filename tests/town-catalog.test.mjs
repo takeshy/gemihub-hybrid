@@ -82,7 +82,9 @@ test("the main guide keeps the full directory and survives a broken town catalog
   let broken = false;
   const towns = [{ id:"nakazaki", name:"Nakazakicho", bounds:[135.499, 34.703, 135.511, 34.712], revision:"initial", shopIds:null }, { id:"second", name:"Second", shopIds:["far"] }];
   const catalog = { list: async () => { if (broken) throw SyntaxError("Unexpected end of JSON"); return structuredClone(towns); } };
-  const serve = townPublisher({ site: dir, catalog });
+  // The pack's shop rows (with demo coordinates filled in) decide the scoped list, not the raw shops.json.
+  const packShops = [{ id:"near", coordinates:[135.505, 34.707] }, { id:"demo-pin", coordinates:[135.506, 34.708] }, { id:"far", area:"Tokyo" }];
+  const serve = townPublisher({ site: dir, catalog, publishedShops: async () => packShops });
   async function get(path) {
     let status, body;
     const res = { writeHead: code => { status = code; }, end: bytes => { body = String(bytes); } };
@@ -96,9 +98,9 @@ test("the main guide keeps the full directory and survives a broken town catalog
   const second = await get("/?town=second");
   const link = second.body.match(/<a href="([^"]+)">Nakazakicho<\/a>/)[1];
   assert.equal(link, "/?town=nakazaki");
-  assert.match((await get(link)).body, /data-town-shops="\[&quot;near&quot;\]"/);
+  assert.match((await get(link)).body, /data-town-shops="\[&quot;near&quot;,&quot;demo-pin&quot;\]"/);
   towns.pop();
-  assert.match((await get(link)).body, /data-town-shops="\[&quot;near&quot;\]"/);
+  assert.match((await get(link)).body, /data-town-shops="\[&quot;near&quot;,&quot;demo-pin&quot;\]"/);
   towns[0] = {};
   assert.deepEqual(await get("/"), { status:200, body:await readFile(join(dir, "index.html"), "utf8") });
   assert.equal((await get(link)).status, 404);
@@ -107,4 +109,36 @@ test("the main guide keeps the full directory and survives a broken town catalog
   assert.equal(fallback.status, 200);
   assert.doesNotMatch(fallback.body, /town-links/);
   await assert.rejects(get("/?town=second"));
+});
+
+test("a corrupt town record hides only that town and can be republished over", async t => {
+  const { writeFile, mkdir } = await import("node:fs/promises");
+  const dir = await mkdtemp(join(tmpdir(), "town-catalog-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "admin/offline-towns"), { recursive: true });
+  await writeFile(join(dir, "admin/offline-towns/tenma.json"), '{"id":"tenma",');
+  const catalog = townCatalog(dir);
+  assert.deepEqual((await catalog.list()).map(area => area.id), ["nakazaki"]);
+  const [, broken] = await catalog.list({ includeBroken: true });
+  assert.equal(broken.broken, true);
+  const shops = [{ id: "one" }];
+  const input = { id:"tenma", name:"Tenma", revision:broken.revision, shopIds:["one"] };
+  await assert.rejects(catalog.publish(input, shops, async () => {}), /PMTiles 地図/);
+  const bytes = await readFile(new URL("../offline/nakazaki.pmtiles", import.meta.url));
+  const repaired = await catalog.publish({ ...input, mapBase64: bytes.toString("base64") }, shops, async () => {});
+  assert.deepEqual(await catalog.get("tenma"), repaired);
+});
+
+test("republishing a town with its computed selection keeps it on the area rule", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "town-catalog-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const catalog = townCatalog(dir);
+  const original = await catalog.get("nakazaki");
+  const renamed = await catalog.publish({ id:"nakazaki", name:"Nakazaki", revision:original.revision, shopIds:null }, [], async () => {});
+  assert.equal(renamed.shopIds, null);
+  const later = [{ id:"new-shop", area:"中崎町" }];
+  assert.deepEqual(JSON.parse(publicSnapshot(later, renamed)).map(shop => shop.id), ["new-shop"]);
+  // A town that already has an explicit list cannot drop back to null.
+  const chosen = await catalog.publish({ id:"nakazaki", name:"Nakazaki", revision:renamed.revision, shopIds:["new-shop"] }, later, async () => {});
+  await assert.rejects(catalog.publish({ id:"nakazaki", name:"Nakazaki", revision:chosen.revision, shopIds:null }, later, async () => {}));
 });

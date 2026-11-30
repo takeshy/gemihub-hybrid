@@ -30,6 +30,9 @@ async function inspectMap(bytes) {
   return [minLon, minLat, maxLon, maxLat];
 }
 
+// Republishing with this revision replaces a record that could not be read.
+const brokenRevision = "unreadable";
+
 export function townCatalog(root) {
   const dir = join(root, "admin/offline-towns");
   let writes = Promise.resolve();
@@ -41,11 +44,16 @@ export function townCatalog(root) {
       return id === defaultTown.id ? { ...defaultTown, revision: "initial", shopIds: null } : null;
     }
   }
-  async function list() {
+  async function list({ includeBroken = false } = {}) {
     const files = await readdir(dir).catch(error => { if (error.code === "ENOENT") return []; throw error; });
     // Ignore stray files (backups, other names) so they cannot hide or break the published towns.
     const ids = new Set([defaultTown.id, ...files.filter(f => f.endsWith(".json")).map(f => f.slice(0, -5)).filter(validTownId).sort()]);
-    return (await Promise.all([...ids].map(get))).filter(Boolean);
+    // One unreadable record must not hide the other towns. The operator sees it marked as broken and can republish over it.
+    const areas = await Promise.all([...ids].map(id => get(id).catch(error => {
+      console.error(`Town ${id} could not be read:`, error.message);
+      return includeBroken ? { id, name: id, broken: true, revision: brokenRevision } : null;
+    })));
+    return areas.filter(Boolean);
   }
   function mapPath(id, hash) {
     if (!validTownId(id) || !/^[0-9a-f]{64}$/.test(hash)) throw Error("地図の版が不正です。");
@@ -53,13 +61,16 @@ export function townCatalog(root) {
   }
   async function publish(input, shops, checkSize) {
     if (!input || !validTownId(input.id) || typeof input.name !== "string" || !input.name.trim() ||
-        input.name.length > 80 || !Array.isArray(input.shopIds)) throw Error("街のID・名前・掲載するお店を入力してください。");
-    const previous = await get(input.id);
+        input.name.length > 80 || !(Array.isArray(input.shopIds) || input.shopIds === null)) throw Error("街のID・名前・掲載するお店を入力してください。");
+    const previous = await get(input.id).catch(() => ({ id: input.id, broken: true, revision: brokenRevision }));
     if ((previous?.revision || null) !== input.revision)
       throw Object.assign(Error("この街案内は別の操作で更新されました。読み込み直してから公開してください。"), { status: 409 });
+    // null keeps a town on its area and bounds rule, so later shops in the area still join it.
+    if (input.shopIds === null && (!previous || previous.broken || previous.shopIds))
+      throw Error("街のID・名前・掲載するお店を入力してください。");
     const ids = new Set(shops.map(s => s.id));
-    if (!input.shopIds.every(id => ids.has(id))) throw Error("現在公開中の店舗一覧からお店を選んでください。");
-    const area = { id: input.id, name: input.name.trim(), shopIds: [...new Set(input.shopIds)], revision: randomUUID() };
+    if (input.shopIds && !input.shopIds.every(id => ids.has(id))) throw Error("現在公開中の店舗一覧からお店を選んでください。");
+    const area = { id: input.id, name: input.name.trim(), shopIds: input.shopIds && [...new Set(input.shopIds)], revision: randomUUID() };
     let bytes;
     if (input.mapBase64 !== undefined) {
       if (typeof input.mapBase64 !== "string" || input.mapBase64.length > 13_333_336) throw Error("地図は10 MB以内にしてください。");
@@ -67,7 +78,7 @@ export function townCatalog(root) {
       area.bounds = await inspectMap(bytes);
       area.map = { size: bytes.length, sha256: digest(bytes) };
     } else {
-      if (!previous) throw Error("新しい街の PMTiles 地図を選んでください。");
+      if (!previous?.bounds) throw Error("新しい街の PMTiles 地図を選んでください。");
       area.bounds = previous.bounds;
       if (previous.map) area.map = previous.map;
     }

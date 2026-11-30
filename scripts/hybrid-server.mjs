@@ -154,8 +154,9 @@ const server = createServer(async (req, res) => {
     try {
       if (await serveTown(req, res, url)) return;
     } catch (error) {
-      if (res.headersSent) throw error;
       console.error("Town guide request failed:", error.message);
+      // Headers are already out: end this response instead of writing a second status line.
+      if (res.headersSent) { res.destroy(error); return; }
       // The main guide falls back to the unmodified published page below; other town files report the outage.
       if (!["/", "/index.html"].includes(path) || url.searchParams.has("town")) {
         res.writeHead(503, { "Cache-Control": "no-store" }); res.end("Town guide unavailable"); return;

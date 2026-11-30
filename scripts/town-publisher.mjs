@@ -41,10 +41,8 @@ export function townPublisher({ site, published = site, catalog, publishedShops 
         // "/" stays the full directory, so shops outside every town and older /?shop= links still resolve.
         // Only an explicit ?town= page narrows the list to that town's shops.
         let shopIds = scoped ? area.shopIds : null;
-        if (scoped && !shopIds) {
-          const { shops } = JSON.parse(await readFile(join(published, "shops.json"), "utf8"));
-          shopIds = JSON.parse(publicSnapshot(shops, area)).map(shop => shop.id);
-        }
+        // Use the same shop rows as the town's download, so the page and the saved pack list the same shops.
+        if (scoped && !shopIds) shopIds = JSON.parse(publicSnapshot(await publishedShops(), area)).map(shop => shop.id);
         page = publicTownHomepage(html, { ...area, shopIds }, towns);
       } catch (error) {
         // A broken town record or an edited layout must not take the main guide down.

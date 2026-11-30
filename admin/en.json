@@ -310,5 +310,7 @@
   "この街案内は別の操作で更新されました。読み込み直してから公開してください。": "This town was changed. Reload it before publishing.",
   "現在公開中の店舗一覧からお店を選んでください。": "Choose shops from the current published directory.",
   "新しい街の PMTiles 地図を選んでください。": "Select a PMTiles map for the new town.",
-  "街案内を公開するには、運営者のGoogleアカウントでログインしてください。": "Sign in with the operator Google account to publish towns."
+  "街案内を公開するには、運営者のGoogleアカウントでログインしてください。": "Sign in with the operator Google account to publish towns.",
+  "この街の記録を読み込めません。地図とお店を選び直して公開すると上書きします。": "This town's record could not be read. Choose a map and shops again and publish to replace it.",
+  "{0}（読み込めません）": "{0} (unreadable)"
 }

@@ -2,7 +2,7 @@
 // only the interactive slots that ordinarily start online services.
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultTown, downloadTownLabel, townDownloadLanguage, townPaths } from "../site/town-area.js";
+import { defaultTown, downloadTownLabel, townDownloadLanguage, townHeadings, townPaths } from "../site/town-area.js";
 import { parse, parseFragment, serialize } from "parse5";
 
 const attr = (node, key) => node?.attrs?.find(a => a.name === key)?.value;
@@ -26,6 +26,8 @@ function setAttr(node, name, value) {
   else node.attrs.push({name, value});
 }
 
+const pageLanguage = nodes => townDownloadLanguage(attr(nodes.find(n => n.tagName === "html"), "lang"));
+
 // Render the town selection into the online document. Opening a page does not fetch pack metadata.
 export function publicTownHomepage(html, area, towns) {
   if (area.revision === "initial" && towns.length === 1 && !area.shopIds) return html;
@@ -42,10 +44,11 @@ export function publicTownHomepage(html, area, towns) {
   setAttr(id("town-open"), "href", savedPath);
   if (area.shopIds) setAttr(nodes.find(n => n.tagName === "body"), "data-town-shops", JSON.stringify(area.shopIds));
   if (area.id !== defaultTown.id || area.name !== defaultTown.name) {
-    if (id("hero-title")) setText(id("hero-title"), area.name + " town guide");
-    setText(nodes.find(n => n.tagName === "title"), area.name + " | Town guide");
+    const words = townHeadings(area.name, pageLanguage(nodes));
+    if (id("hero-title")) setText(id("hero-title"), words.hero);
+    setText(nodes.find(n => n.tagName === "title"), words.title);
     const info = box && [...descendants(box)].find(n => n.tagName === "p");
-    setText(info, "Save " + area.name + " over Wi-Fi or mobile data to browse its map and shop details offline.");
+    setText(info, words.save);
   }
   if (towns.length > 1) {
     const nav = parseFragment('<nav class="town-links" aria-label="Town guides"></nav>').childNodes[0];
@@ -110,8 +113,9 @@ export async function savedHomepage(site, published = site, area = defaultTown) 
     }
   }
   if (area.id !== defaultTown.id || area.name !== defaultTown.name) {
-    if (id("hero-title")) setText(id("hero-title"), area.name + " town guide");
-    setText(nodes.find(n => n.tagName === "title"), area.name + " | Saved guide");
+    const words = townHeadings(area.name, pageLanguage(nodes));
+    if (id("hero-title")) setText(id("hero-title"), words.hero);
+    setText(nodes.find(n => n.tagName === "title"), words.saved);
   }
   for (const n of descendants(doc)) {
     if (area.id !== defaultTown.id && n.nodeName === "#text" && n.value.includes("near Nakazakicho Station"))
