@@ -6,21 +6,29 @@ function terms(query) {
   return [...new Set(words.flatMap(word => /^[a-z0-9]+$/.test(word) || word.length < 2 ? [word] : Array.from({ length: word.length - 1 }, (_, i) => word.slice(i, i + 2))))].slice(0, 200);
 }
 
-export function searchDocuments(documents, query, limit = 5) {
+function pdfLink(document) {
+  const filename = document.id + ".pdf";
+  return document.hasPdf === true && pdfFile.test(filename) ? { pdfUrl: new URL(filename, pdfBase).href } : {};
+}
+
+function validateQuery(query, limit) {
   if (typeof query !== "string" || !query.trim() || query.length > 500 || !Number.isInteger(limit) || limit < 1 || limit > 8) throw new Error("調べたい内容を500文字以内で指定してください。");
+}
+
+export function searchDocuments(documents, query, limit = 5, skipChars = 0) {
+  validateQuery(query, limit);
   const keywords = terms(query);
   const exact = normalize(query);
   const matches = [];
   for (const document of documents) {
     const title = normalize(document.name);
     for (let start = 0, part = 1; start < document.text.length; start += 1200, part++) {
-      const content = document.text.slice(start, start + 1500);
+      if (start + 1500 <= skipChars) continue;
+      const content = document.text.slice(Math.max(skipChars, start), start + 1500);
       const haystack = normalize(content);
       const score = keywords.reduce((sum, word) => sum + (title.includes(word) ? 3 : 0) + (haystack.includes(word) ? 1 : 0), 0) + (haystack.includes(exact) ? 10 : 0);
       if (score) {
-        const filename = document.id + ".pdf";
-        const pdfUrl = document.hasPdf === true && pdfFile.test(filename) ? new URL(filename, pdfBase).href : undefined;
-        matches.push({ score, sourceId: document.id, source: document.name, updatedAt: document.updatedAt, part, text: content, ...(pdfUrl && { pdfUrl }) });
+        matches.push({ score, sourceId: document.id, source: document.name, updatedAt: document.updatedAt, part, text: content, ...pdfLink(document) });
       }
     }
   }
@@ -65,15 +73,69 @@ export function mountDocumentPreview(messages) {
   });
 }
 
-export async function searchChatDocuments(args, { fetch: fetchImpl = globalThis.fetch } = {}) {
+async function loadDocuments({ fetch: fetchImpl = globalThis.fetch, signal } = {}) {
+  const response = await fetchImpl(new URL("./chat-documents.json", import.meta.url), { cache: "no-cache", signal });
+  if (response.status === 404) return [];
+  if (!response.ok) throw new Error("Cannot read published documents");
+  const data = await response.json();
+  if (data.version !== 1 || !Array.isArray(data.documents) || data.documents.length > 50 || data.documents.some(doc => typeof doc.id !== "string" || typeof doc.name !== "string" || typeof doc.text !== "string" || doc.text.length > 100000)) throw new Error("Invalid published documents");
+  return data.documents;
+}
+
+// Keep a small notice in the first cloud request. Larger collections supply a catalog
+// so the existing function-calling step can select candidates without another model call.
+export async function documentContext(options) {
+  const documents = await loadDocuments(options);
+  if (!documents.length) return null;
+  const [only] = documents;
+  if (documents.length === 1 && only.text.length <= 2400) {
+    return { publishedNotice: { source: only.name, ...(only.updatedAt && { updatedAt: only.updatedAt }), text: only.text, ...pdfLink(only) } };
+  }
+  return { catalog: documents.map(({ id, name, text }) => ({ id, name, excerpt: text.slice(0, 600) })) };
+}
+
+function selectedDocumentResults(selected, query, limit, documentCount) {
+  const results = selected.slice(0, limit).map(doc => {
+    const text = doc.text.slice(0, 4000);
+    const result = { sourceId: doc.id, source: doc.name, updatedAt: doc.updatedAt, text, ...pdfLink(doc), totalChars: doc.text.length };
+    if (text.length < doc.text.length) {
+      result.truncated = true;
+      result.additional = searchDocuments([doc], query, 3, text.length).results.map(hit => ({
+        part: hit.part, start: Math.max(text.length, (hit.part - 1) * 1200), text: hit.text,
+      }));
+    }
+    return result;
+  });
+  const omittedDocumentIds = selected.slice(limit).map(doc => doc.id);
+  const response = { ok: true, results, hasMore: omittedDocumentIds.length > 0, documentCount,
+    ...(omittedDocumentIds.length && { omittedDocumentIds }) };
+
+  // ActionRegistry clones the complete result through JSON with a 65,536-character cap.
+  // Keep every source and excerpt offset, even when escaping makes its text larger in JSON.
+  const excerpts = results.flatMap(source => [source, ...(source.additional || [])].map(excerpt => ({ source, excerpt })));
+  let excess = JSON.stringify(response).length - 65536;
+  while (excess > 0) {
+    const { source, excerpt } = excerpts.reduce((largest, item) => item.excerpt.text.length > largest.excerpt.text.length ? item : largest);
+    if (!excerpt.text.length) throw new Error("Document metadata exceeds the action limit");
+    excerpt.text = excerpt.text.slice(0, -Math.min(excess, Math.ceil(excerpt.text.length / 2)));
+    source.truncated = true;
+    excess = JSON.stringify(response).length - 65536;
+  }
+  return response;
+}
+
+export async function searchChatDocuments(args, options) {
   try {
-    // Always revalidate (an operator may have removed or replaced a document during this visit), but
-    // let the browser keep the file, so repeated searches get 304 instead of downloading it again.
-    const response = await fetchImpl(new URL("./chat-documents.json", import.meta.url), { cache: "no-cache" });
-    if (response.status === 404) return { ok: true, ...searchDocuments([], args.query, args.limit) };
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    if (data.version !== 1 || !Array.isArray(data.documents) || data.documents.length > 50 || data.documents.some(doc => typeof doc.id !== "string" || typeof doc.name !== "string" || typeof doc.text !== "string" || doc.text.length > 100000)) throw new Error();
-    return { ok: true, ...searchDocuments(data.documents, args.query, args.limit) };
+    const documents = await loadDocuments(options);
+    if (args.documentIds !== undefined && (!Array.isArray(args.documentIds) || args.documentIds.length > 8)) throw new Error("Invalid selection");
+    if (args.documentIds?.length) {
+      validateQuery(args.query, args.limit ?? 5);
+      const ids = args.documentIds;
+      if (new Set(ids).size !== ids.length) throw new Error("Invalid selection");
+      const selected = ids.map(id => documents.find(doc => doc.id === id));
+      if (selected.some(doc => !doc)) throw new Error("Document no longer published");
+      return selectedDocumentResults(selected, args.query, args.limit ?? 5, documents.length);
+    }
+    return { ok: true, ...searchDocuments(documents, args.query, args.limit) };
   } catch { return { ok: false, reason: "資料を検索できませんでした。少し待ってからお試しください。" }; }
 }

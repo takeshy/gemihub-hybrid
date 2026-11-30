@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createChatDocuments, createDocumentImporter } from "../admin/chat-documents.mjs";
-import { searchDocuments, searchChatDocuments } from "../site/chat-documents.js";
+import { searchDocuments, searchChatDocuments, documentContext } from "../site/chat-documents.js";
+import { ActionRegistry } from "../site/runtime/actions.js";
 import { createAdminServer } from "../admin/server.mjs";
 
 const encode = text => Buffer.from(text).toString("base64");
@@ -152,4 +153,57 @@ test("document management APIs require operator auth and same-origin mutations",
   assert.equal((await put({ ...draft, revision: state.revision })).status, 200);
   assert.equal((await fetch(origin + "/chat-documents.json")).status, 404);
   assert.equal((await fetch(origin + "/chat-documents-ui.js")).status, 200);
+});
+
+test("semantic candidates use published IDs even with no shared words, and revalidate on read", async () => {
+  const flyer = { id: "flyer", name: "チラシ講座", text: "紙に見出しを配置します。12月5日開催。", updatedAt: "2026-11-30T01:02:03Z" };
+  let documents = [flyer];
+  const options = { fetch: async () => Response.json({ version: 1, documents }) };
+  assert.deepEqual(await documentContext(options), { publishedNotice: { source: flyer.name, updatedAt: flyer.updatedAt, text: flyer.text } });
+  documents.push({ id: "pool", name: "プール利用案内", text: "水".repeat(3000) });
+  const { catalog } = await documentContext(options);
+  assert.deepEqual(catalog.map(d => d.id), ["flyer", "pool"]);
+  assert.equal(catalog[1].excerpt.length, 600);
+  const args = { query: "勉強会", documentIds: ["flyer"] };
+  assert.deepEqual(searchDocuments(documents, args.query).results, []);
+  assert.equal((await searchChatDocuments(args, options)).results[0].text, flyer.text);
+  documents = documents.slice(1);
+  assert.equal((await searchChatDocuments(args, options)).ok, false);
+});
+
+test("eight escaped notices fit the actual action receipt and retain evidence beyond their prefixes", async () => {
+  const documents = Array.from({ length: 8 }, (_, i) => ({
+    id: "doc-" + i, name: "Notice " + i, updatedAt: "2026-11-30",
+    text: ("workshop" + '"'.repeat(1192)).repeat(9) + "workshop",
+  }));
+  const options = { fetch: async () => Response.json({ version: 1, documents }) };
+  const documentIds = documents.map(doc => doc.id);
+  const args = { query: "workshop", limit: 8, documentIds };
+  const entry = { base: "https://town.example/", ref: "docs", timeoutMs: 1000,
+    execute: input => searchChatDocuments(input, options) };
+  const [receipt] = await new ActionRegistry().execute([{ entry, args }], async () => true, "test");
+  assert.equal(receipt.status, "succeeded");
+  const { result } = receipt;
+  assert.deepEqual(result.results.map(item => item.sourceId), documentIds);
+  assert.ok(JSON.stringify(result).length <= 65536);
+  for (const item of result.results) {
+    assert.ok(item.truncated && item.text.length && item.text.length < item.totalChars);
+    assert.equal(item.additional.length, 3);
+    const original = documents.find(doc => doc.id === item.sourceId).text;
+    for (const hit of item.additional) {
+      assert.ok(hit.start >= 4000 && hit.text.length > 0);
+      assert.equal(hit.text, original.slice(hit.start, hit.start + hit.text.length));
+    }
+  }
+  const limited = await searchChatDocuments({ ...args, limit: 2 }, options);
+  assert.deepEqual(limited.omittedDocumentIds, documentIds.slice(2));
+});
+
+test("later excerpts are ranked on uncovered text even when the prefix has three strong hits", async () => {
+  const text = ("workshop " + " ".repeat(1191)).repeat(3)
+    + " ".repeat(1100) + "workshop takes place on December 5.";
+  const fetch = async () => Response.json({ version: 1, documents: [{ id: "a", name: "Notice", text }] });
+  const response = await searchChatDocuments({ documentIds: ["a"], query: "workshop" }, { fetch });
+  assert.doesNotMatch(response.results[0].text, /December/);
+  assert.match(response.results[0].additional[0].text, /December 5/);
 });

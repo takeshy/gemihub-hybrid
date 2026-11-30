@@ -10,7 +10,7 @@ import { ShopFrame } from "./shop-frame.js";
 import { aiConnection, mountAiConnection, installHybridEngine, readPublishedFacts } from "./ai-connection.js";
 import { GuideVoice } from "./voice-chat.js";
 import { GUIDE_GREETING, guideGreeting } from "./guide-copy.js";
-import { mountDocumentPreview } from "./chat-documents.js";
+import { documentContext, mountDocumentPreview } from "./chat-documents.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -101,7 +101,7 @@ export class AssistantMount {
         () => [...document.querySelectorAll("#ns-msgs .ns-msg.user")].at(-1)?.textContent || "");
       installInquiryPolicy(booted.engine, App.inquiries);
       const engine = booted.engine;
-      installHybridEngine(engine, connection, { getSavedTown: readSavedTown, getShops: () => App.page.shops.map(shop => {
+      installHybridEngine(engine, connection, { getDocumentContext: documentContext, getSavedTown: readSavedTown, getShops: () => App.page.shops.map(shop => {
         const facts = publishedFacts[shop.id];
         return facts?.sourcePageUrl === shop.pageUrl ? { ...shop, hours: facts.hours, products: facts.menu || facts.products } : shop;
       }) });

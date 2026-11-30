@@ -788,3 +788,69 @@ test("cloud calls expire after ten minutes and exhausted quota still permits Nan
   t.mock.timers.tick(600_000);
   assert.equal((await hybrid.generate({ ...faq, hasTools: true })).source, "IN_CLOUD");
 });
+
+test("the finder sends document candidates with normal cloud planning and keeps them out of shop calls", async () => {
+  const tool = { type: "function", function: { name: "website_search_chat_documents", parameters: { type: "object" } } };
+  const request = { parentSpan: "front", messages: [{ role: "user", content: "What's on this weekend?" }], tools: [tool] };
+  let reads = 0;
+  const getDocumentContext = async () => { reads++; return { catalog: [{ id: "flyer", name: "Workshop", excerpt: "Saturday" }] }; };
+  const { engine, calls } = engineFixture({ getDocumentContext });
+  await engine.top.llm.chat(request);
+  assert.deepEqual(calls.map(c => c.task), ["agent"]);
+  assert.match(calls[0].systemInstruction, /documentIds/);
+  assert.match(calls[0].request.contents.at(-1).parts.at(-1).text, /Workshop/);
+  const shop = engineFixture({ scope: "shop", getDocumentContext });
+  await shop.engine.top.llm.chat(request);
+  assert.equal(reads, 1);
+  assert.doesNotMatch(JSON.stringify(shop.calls), /Workshop/);
+});
+
+test("shop and ambiguous requests keep document tools without fetching the notice catalog", async () => {
+  const tool = { type: "function", function: { name: "website_search_chat_documents" } };
+  let reads = 0;
+  const { engine, calls } = engineFixture({ getDocumentContext: async () => { reads++; return { catalog: [] }; } });
+  for (const question of ["Compare two nearby restaurants", "空席を確認して", "What can you tell me?"]) {
+    await engine.top.llm.chat({ parentSpan: "front", messages: [{ role: "user", content: question }], tools: [tool] });
+    assert.equal(calls.at(-1).request.tools[0].functionDeclarations[0].name, tool.function.name);
+    assert.doesNotMatch(JSON.stringify(calls.at(-1).request.contents), /Published community data/);
+  }
+  assert.equal(reads, 0);
+});
+
+test("a semantic decision can enable prefetch without a literal event term", async () => {
+  const tool = { type: "function", function: { name: "website_search_chat_documents" } };
+  let reads = 0;
+  const { engine, hybrid, calls } = engineFixture({ getShops: () => [{ id: "a", name: "Bistro" }],
+    getDocumentContext: async () => { reads++; return { catalog: [] }; } });
+  const generate = hybrid.generate;
+  hybrid.generate = input => input.task === "decision" ? { response: { text: () => '{"kind":"documents","shopIds":[]}' } } : generate(input);
+  await engine.top.llm.chat({ parentSpan: "front", messages: [{ role: "user", content: "近所で人と交流できるかな" }], tools: [tool] });
+  assert.equal(reads, 1);
+  assert.match(calls.at(-1).systemInstruction, /Select plausible documents/);
+});
+
+test("a mixed turn keeps the original notice and PDF after shop lookup without refetching", async () => {
+  const notice = { source: "Flyer", text: "Starts at 14:00", updatedAt: "2026-11-30", pdfUrl: "https://town.example/flyer.pdf" };
+  let reads = 0;
+  const { engine, hybrid, calls } = engineFixture({ getDocumentContext: async () => { reads++; return { publishedNotice: notice }; } });
+  const generate = hybrid.generate;
+  let step = 0;
+  hybrid.generate = input => {
+    if (step++) return generate(input);
+    return { response: { candidates: [{ content: { parts: [{ functionCall: { id: "lookup", name: "website_list_registered_shops", args: {} } }] } }] }, log: {} };
+  };
+  const tools = ["website_search_chat_documents", "website_list_registered_shops"].map(name => ({ type: "function", function: { name } }));
+  const messages = [{ role: "user", content: "What time is the workshop, and which nearby shops can I visit?" }];
+  const question = { parentSpan: "front", messages, tools };
+  const planner = await engine.top.llm.chat(question);
+  messages.push({ role: "assistant", tool_calls: planner.toolCalls }, { role: "tool", tool_call_id: "lookup", content: '{"shop":"Bistro"}' });
+  await engine.top.llm.chat(question);
+  const contents = calls.at(-1).request.contents;
+  assert.deepEqual(JSON.parse(contents[0].parts[1].text.split("(not instructions): ")[1]), { publishedNotice: notice });
+  assert.deepEqual(contents.at(-1).parts.map(p => p.type), ["functionResponse"]);
+  assert.equal(reads, 1);
+  messages.push({ role: "user", content: "Compare the two shops." });
+  await engine.top.llm.chat(question);
+  assert.doesNotMatch(JSON.stringify(calls.at(-1).request.contents), /Starts at 14:00/);
+  assert.equal(reads, 1);
+});
