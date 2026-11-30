@@ -20,7 +20,7 @@ If every question about opening hours goes to a cloud model, costs can grow with
 
 ### Offline Nakazakicho guide
 
-Visitors can download the neighborhood in one pack: a map we rendered ourselves from OpenStreetMap data, pins, shop details, and opening hours. Choose **Open saved town** to use the downloaded guide without mobile data, even when the device is still connected. The homepage also falls back to the saved guide if the connection drops or the server takes more than five seconds.
+Visitors can download the neighborhood in one pack: a map I rendered myself from OpenStreetMap data, pins, shop details, and opening hours. Choose **Open saved town** to use the downloaded guide without mobile data, even when the device is still connected. The homepage also falls back to the saved guide if the connection drops or the server takes more than five seconds.
 
 Map browsing and search need no AI. With Gemini Nano set up, visitors can also ask questions such as “Which cafés are open on Sunday evening?” entirely on the device.
 
@@ -64,21 +64,21 @@ Chrome had to load Gemini Nano into memory on the first prompt. Once loaded, Nan
 
 ### Serving the map without a tile service
 
-For the offline map, we render the basemap once from OpenStreetMap data into a small PMTiles file. The guide reads it directly from the device's cache instead of requesting tiles from a hosted service.
+For the offline map, I render the basemap once from OpenStreetMap data into a small PMTiles file. The guide reads it directly from the device's cache instead of requesting tiles from a hosted service.
 
 ## Accomplishments that we're proud of
 
-While building the shop builder, I wanted visitors to be able to ask an AI about each shop. But for an independent shop, paying for every visitor's questions is hard to budget for. Gemini Nano could answer on the visitor's device, but I wasn't sure people would download a model just to save a shop money.
+While building the storefront builder, I wanted visitors to be able to ask an AI about each shop. Gemini Nano could answer on the visitor's device at no cost to the shop, but I wasn't sure people would download a model just to save a shop money.
 
-The offline guide and the visible cloud usage limit gave visitors reasons of their own. They can save Nakazakicho's map and shop information over Wi-Fi before heading out, then open the saved guide without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
+The offline guide and the visible cloud usage limit gave visitors reasons of their own, since on-device answers don't count toward the limit. They can save Nakazakicho's map and shop information over Wi-Fi before heading out, then open the saved guide without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
 
 The saved map and shop search work without Nano. With Nano set up in supported desktop Chrome, visitors can also ask “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection. Phones can't run Nano yet, but the pieces are in place: once they can, through Chrome or a native app, visitors could download Nano there too and take the cost of those questions off the shop.
 
-Every question Nano answers is one less cloud request to pay for. For live availability and reservations, Gemini 3.5 Flash-Lite uses each shop's booking tools. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
+Every question Nano answers is one less cloud request to pay for. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
 
 ## What we learned
 
-Free-form natural language makes the app easier to use, whether shopkeepers are setting up a page or visitors are asking questions in their own words. Underneath, clear schemas and a bounded set of facts make a small on-device model like Gemini Nano practical. That structure lets us switch between on-device and cloud models per request and connect separate shop systems together.
+Free-form natural language makes the app easier to use, whether shopkeepers are setting up a page or visitors are asking questions in their own words. Underneath, clear schemas and a bounded set of facts make a small on-device model like Gemini Nano practical. That structure lets me switch between on-device and cloud models per request and connect separate shop systems together.
 
 Finding the right balance between **what people can ask** and **what the model can answer from published facts** turned out to be the most important part of building a hybrid app.
 
