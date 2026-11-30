@@ -10,9 +10,9 @@ import { sample, shopSchema } from "../server/domain.ts";
 import { liveValue } from "../server/live-settings.ts";
 import { buildStorefront, storefrontAssetObject, storefrontFile, storefrontObject, storefrontRenderer } from "../server/storefront-build.tsx";
 import type { StorefrontFiles } from "../server/storefront-files.ts";
-import type { Post } from "../server/post-domain.ts";
+import { postKey, publicPosts, type Post } from "../server/post-domain.ts";
 import { imageUses, managedImageIds } from "../server/image-references.ts";
-import { seedStorefrontThemes } from "../../../scripts/hybrid-storefront-seeds.ts";
+import { seedDemoStorefronts } from "../../../scripts/hybrid-storefront-seeds.ts";
 import type { Shop } from "../server/store.ts";
 import { shopStorage } from "../server/shop-storage.ts";
 import { readMenuImage } from "../server/menu-images.ts";
@@ -68,7 +68,7 @@ test("a public restaurant home page embeds schema.org Restaurant JSON-LD with th
 test("each demo restaurant publishes its editable theme, managed photo and current menu through ordinary storefront slots", async () => {
   const store = new Store(":memory:");
   await seedRestaurantDemo(store);
-  await seedStorefrontThemes(store);
+  await seedDemoStorefronts(store);
   const { customerFiles } = shopStorage(store);
   const shops = await store.list<Shop>("shop");
   assert.equal(shops.length, 3);
@@ -80,7 +80,17 @@ test("each demo restaurant publishes its editable theme, managed photo and curre
     config.header.title = "Updated restaurant title";
     config.menus[0].name = "Updated menu item";
     const shell = { html: '<html><head></head><body><div id="root"></div></body></html>', css: "" };
-    const build = buildStorefront(shop, [], "https://app.example.com", shell, { [imageId]: photo });
+    const posts = publicPosts((await store.list<Post>("post")).filter(post => post.shopId === shop.id));
+    assert.deepEqual(posts.map(post => post.category).sort(), ["announcements", "blogs"]);
+    const build = buildStorefront(shop, posts, "https://app.example.com", shell, { [imageId]: photo });
+    for (const post of posts) {
+      const path = `${post.category}/${postKey(post)}`;
+      const archive = build.pages[storefrontFile(post.category, false, "en")];
+      assert.ok(archive.includes(`href="/s/${shop.slug}/${path}?lang=en"`));
+      const detail = build.pages[storefrontFile(path, false, "en")];
+      assert.ok(detail.includes('class="post-markdown"'));
+      assert.ok(detail.includes(`aria-current="location" href="/s/${shop.slug}/${post.category}?lang=en"`));
+    }
     const asset = Object.keys(build.assets).find(name => name.endsWith(".webp"));
     assert.ok(asset);
     const home = build.pages[storefrontFile("", false, "en")];

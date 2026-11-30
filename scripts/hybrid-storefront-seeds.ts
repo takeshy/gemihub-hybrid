@@ -6,6 +6,7 @@ import { shopSchema } from "../apps/shop/server/domain.ts";
 import { uploadMenuImage } from "../apps/shop/server/menu-images.ts";
 import { shopStorage } from "../apps/shop/server/shop-storage.ts";
 import type { Shop, Store } from "../apps/shop/server/store.ts";
+import { seedStorefrontPosts } from "./hybrid-storefront-posts.ts";
 import { standardTheme } from "../apps/shop/shared/theme-editing.ts";
 
 type DiningTheme = { photo: string; cuisine: [string, string]; ink: string; paper: string; line: string; accent: string; headerCss: string };
@@ -82,7 +83,7 @@ const about = {
     @container storefront (max-width: 660px) { .menu-and-hours { grid-template-columns: 1fr; } }`,
 };
 
-export async function seedStorefrontThemes(store: Store) {
+export async function seedDemoStorefronts(store: Store) {
   const { customerFiles } = shopStorage(store);
   for (const shop of await store.list<Shop>("shop")) {
     const design = storefronts[shop.slug];
@@ -106,5 +107,6 @@ export async function seedStorefrontThemes(store: Store) {
     shop.published = shopSchema.parse({ ...config, header: { ...config.header, imageId },
       appearance: { ...config.appearance, theme }, screens: { ...config.screens, about } });
     await store.saveShop(shop);
+    await seedStorefrontPosts(store, shop);
   }
 }
