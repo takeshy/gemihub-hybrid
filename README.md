@@ -15,7 +15,6 @@ See the [implementation brief](specs/BUILD_HYBRID_AI.md) for the approved scope
 and acceptance criteria, and [Firebase Agent Skills](docs/firebase-agent-skills.md)
 for the official implementation guidance.
 
-This submission clone removes visitor BYOK from the public text experience.
 In-scope finder and shop text inference uses Firebase AI Logic; deterministic booking and MCP execution
 remain authoritative. Existing voice is outside the hybrid conversion; live voice stays off here because it
 needs a Gemini API key. Instead, the microphone button beside Send dictates into the chat input with the
