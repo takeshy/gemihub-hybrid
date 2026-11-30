@@ -74,6 +74,8 @@ While building Gemihub's storefront builder, I wanted visitors to be able to ask
 
 On a phone, where Chrome doesn't offer Gemini Nano yet, the same pack works without AI. Visitors save the map, pins, and opening hours over Wi-Fi, then browse and search them without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
 
+I'm also proud of how the pieces fit together. The cloud cap keeps each shop's costs predictable, on-device answers don't count toward it, and the saved guide only asks the model to turn a question into a structured query while code checks the hours. Nothing in that design is tied to Chrome. Firebase AI Logic offers the same hybrid inference in native Android and iOS apps, so a native app could carry the guide, AI answers included, onto a phone without a connection. So far we've confirmed it in desktop Chrome.
+
 On a real device, Nano answered “What are Robata Akari's opening hours?” from the shop's published JSON-LD, with the first token in 1.9 seconds and the full reply in 4.3 seconds, and the SDK reported it ran on the device. Every question like that is one less cloud request to pay for. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
 
 ## What we learned
@@ -85,5 +87,4 @@ Finding the right balance between **what people can ask** and **what the model c
 ## What's next for Gemihub Hybrid
 
 - **Connect local partners to the Town Guide MCP endpoint.** Hotels and transit guides could use it to plan across sites. For example, a hotel concierge AI could combine a Nakazakicho café visit and a hair salon appointment into a half-day itinerary based on each shop's published facts.
-- **Bring on-device answers to phones.** So far we've confirmed the approach in desktop Chrome, which doesn't offer Gemini Nano on Android or iOS yet. Native Android and iOS apps could use Firebase AI Logic's hybrid inference, which runs on-device on supported phones, so visitors could ask the saved guide questions on the street, not just before they leave.
 - **Add on-device multimodal features.** As Chrome's built-in AI matures, visitors could ask questions about a menu photo on their own device.
