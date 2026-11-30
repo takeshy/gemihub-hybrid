@@ -70,9 +70,9 @@ For the offline map, we render the basemap once from OpenStreetMap data into a s
 
 While building the shop builder, I wanted visitors to be able to ask an AI about each shop. But for an independent shop, paying for every visitor's questions is hard to budget for. Gemini Nano could answer on the visitor's device, but I wasn't sure people would download a model just to save a shop money.
 
-**The offline guide gave visitors a reason of their own.** They can save Nakazakicho's map and shop information over Wi-Fi before heading out, then open the saved guide without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
+The offline guide and the visible cloud usage limit gave visitors reasons of their own. They can save Nakazakicho's map and shop information over Wi-Fi before heading out, then open the saved guide without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
 
-The saved map and shop search work without Nano. With Nano set up in supported desktop Chrome, visitors can also ask “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection. The visible cloud usage limit gives visitors another reason to try Nano. Phones can't run Nano yet, but the pieces are in place: once they can, through Chrome or a native app, visitors could download Nano there too and take the cost of those questions off the shop.
+The saved map and shop search work without Nano. With Nano set up in supported desktop Chrome, visitors can also ask “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection. Phones can't run Nano yet, but the pieces are in place: once they can, through Chrome or a native app, visitors could download Nano there too and take the cost of those questions off the shop.
 
 Every question Nano answers is one less cloud request to pay for. For live availability and reservations, Gemini 3.5 Flash-Lite uses each shop's booking tools. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
 
