@@ -70,9 +70,9 @@ For the offline map, we render the basemap once from OpenStreetMap data into a s
 
 While building the shop builder, I wanted visitors to be able to ask an AI about each shop. But for an independent shop, paying for every visitor's questions is hard to budget for. Gemini Nano could answer on the visitor's device, but I wasn't sure people would download a model just to save a shop money.
 
-**The offline guide gave visitors a reason of their own.** They can save Nakazakicho's map and shop information over Wi-Fi before heading out, then open the saved guide without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
+**The offline guide gave visitors a reason of their own.** With Nano set up in supported desktop Chrome, visitors can plan before heading out by asking “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection. The visible cloud usage limit gives them another reason to try Nano.
 
-The saved map and shop search work without Nano. With Nano set up in supported desktop Chrome, visitors can also ask “Which Italian restaurants are open on Sunday at 7 p.m.?” and get an answer from saved shop information without a connection. The visible cloud usage limit gives visitors another reason to try Nano.
+On a phone, where Chrome doesn't offer Gemini Nano yet, the same pack works without AI. Visitors save the map, pins, and opening hours over Wi-Fi, then browse and search them without using mobile data. That's useful at a crowded festival, when your phone still shows a signal but pages won't load.
 
 Every question Nano answers is one less cloud request to pay for. For live availability and reservations, Gemini 3.5 Flash-Lite uses each shop's booking tools. I'm proud that a shop owner can build a storefront through conversation and offer visitors an AI assistant without paying for every question.
 
@@ -85,4 +85,5 @@ Finding the right balance between **what people can ask** and **what the model c
 ## What's next for Gemihub Hybrid
 
 - **Connect local partners to the Town Guide MCP endpoint.** Hotels and transit guides could use it to plan across sites. For example, a hotel concierge AI could combine a Nakazakicho café visit and a hair salon appointment into a half-day itinerary based on each shop's published facts.
+- **Bring on-device answers to phones.** Chrome doesn't offer Gemini Nano on Android or iOS yet. Native Android and iOS apps could use Firebase AI Logic's hybrid inference, which runs on-device on supported phones, so visitors could ask the saved guide questions on the street, not just before they leave.
 - **Add on-device multimodal features.** As Chrome's built-in AI matures, visitors could ask questions about a menu photo on their own device.
