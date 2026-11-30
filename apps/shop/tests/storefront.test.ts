@@ -12,7 +12,11 @@ import { buildStorefront, storefrontAssetObject, storefrontFile, storefrontObjec
 import type { StorefrontFiles } from "../server/storefront-files.ts";
 import type { Post } from "../server/post-domain.ts";
 import { imageUses, managedImageIds } from "../server/image-references.ts";
-import { restaurantDemoShops } from "../scripts/seed-restaurant-demo.ts";
+import { seedStorefrontThemes } from "../../../scripts/hybrid-storefront-seeds.ts";
+import type { Shop } from "../server/store.ts";
+import { shopStorage } from "../server/shop-storage.ts";
+import { readMenuImage } from "../server/menu-images.ts";
+import { seedRestaurantDemo, restaurantDemoShops } from "../scripts/seed-restaurant-demo.ts";
 
 process.env.DEMO_MODE = "true";
 
@@ -43,15 +47,8 @@ test("a public restaurant home page embeds schema.org Restaurant JSON-LD with th
   const published = shopSchema.parse({ ...config, name: "Robata Test" });
   const shell = { html: '<html><head></head><body><div id="root"></div></body></html>', css: "" };
   const jsonLd = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
-  const build = (slug: string, featured = false) => {
-    const previous = process.env.GEMIHUB_HYBRID_DEMO;
-    if (featured) process.env.GEMIHUB_HYBRID_DEMO = "true";
-    try {
-      const shop = { id: slug, slug, owner: "owner@example.com", published, draft: null, revision: 1, history: [], publication: "public" as const };
-      return buildStorefront(shop, [], "https://app.example.com", shell).pages[storefrontFile("", false, "en")];
-    } finally { if (featured) process.env.GEMIHUB_HYBRID_DEMO = previous; }
-  };
-  const html = build("robata");
+  const shop = { id: "akari", slug: "akari", owner: "owner@example.com", published, draft: null, revision: 1, history: [], publication: "public" as const };
+  const html = buildStorefront(shop, [], "https://app.example.com", shell).pages[storefrontFile("", false, "en")];
   const ld = jsonLd(html);
   assert.equal(ld["@type"], "Restaurant");
   assert.equal(ld.name, "Robata Test");
@@ -66,18 +63,35 @@ test("a public restaurant home page embeds schema.org Restaurant JSON-LD with th
   for (const item of [...items, "Bottled sake"]) assert.ok(html.slice(html.indexOf("<body")).includes(item), `${item} is shown on the page`);
   assert.match(String(ld.acceptsReservations), /\/reserve$/);
   assert.doesNotMatch(JSON.stringify(ld), /total|availab/i, "list prices only, never totals or seats");
-  // The featured sample home page lists its menu with prices and the regular hours, so its
-  // JSON-LD carries exactly those; the closures it does not show stay out.
-  const sampleHtml = build("akari", true);
-  assert.match(sampleHtml, /class="sample-storefront/);
-  const sample = jsonLd(sampleHtml);
-  assert.deepEqual(sample.openingHoursSpecification.map((spec: { opens: string; closes: string }) => [spec.opens, spec.closes]), [[config.hours.start, config.hours.end]]);
-  assert.equal(sample.specialOpeningHoursSpecification, undefined);
-  const active = config.menus.filter(menu => menu.active);
-  assert.deepEqual(sample.hasMenu.hasMenuItem, active.map(menu => ({ "@type": "MenuItem", name: menu.name, offers: { "@type": "Offer", price: menu.price, priceCurrency: "JPY" } })));
-  assert.deepEqual(sample.makesOffer, [{ "@type": "Offer", price: 3000, priceCurrency: "JPY", itemOffered: { "@type": "Product", name: "Bottled sake" } }]);
-  const sampleBody = sampleHtml.slice(sampleHtml.indexOf("<body"));
-  for (const name of [...active.map(menu => menu.name), "Bottled sake"]) assert.ok(sampleBody.includes(name), `${name} is shown on the sample page`);
+});
+
+test("each demo restaurant publishes its editable theme, managed photo and current menu through ordinary storefront slots", async () => {
+  const store = new Store(":memory:");
+  await seedRestaurantDemo(store);
+  await seedStorefrontThemes(store);
+  const { customerFiles } = shopStorage(store);
+  const shops = await store.list<Shop>("shop");
+  assert.equal(shops.length, 3);
+  for (const shop of shops) {
+    const config = shop.published!;
+    const imageId = config.header.imageId!;
+    const photo = await readMenuImage(store, shop, imageId, customerFiles, "");
+    assert.equal(photo.mimeType, "image/webp");
+    config.header.title = "Updated restaurant title";
+    config.menus[0].name = "Updated menu item";
+    const shell = { html: '<html><head></head><body><div id="root"></div></body></html>', css: "" };
+    const build = buildStorefront(shop, [], "https://app.example.com", shell, { [imageId]: photo });
+    const asset = Object.keys(build.assets).find(name => name.endsWith(".webp"));
+    assert.ok(asset);
+    const home = build.pages[storefrontFile("", false, "en")];
+    const booking = build.pages[storefrontFile("reserve", false, "en")];
+    for (const html of [home, booking]) {
+      assert.ok(html.includes(`src="/s/${shop.slug}/_assets/${asset}"`));
+      assert.ok(html.includes("<h1>Updated restaurant title</h1>"));
+    }
+    assert.ok(home.slice(home.indexOf("<body")).includes("Updated menu item"));
+    assert.ok(booking.includes('id="reserve-form"'));
+  }
 });
 
 test("JSON-LD keeps the header's regular hours and same-name items with different prices", () => {

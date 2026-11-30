@@ -79,7 +79,6 @@ export function buildStorefront(shop: Shop, posts: PublicPost[], origin: string,
   const stylesheet = shell.css ? addAsset(Buffer.from(shell.css), "css", storefrontAssetType("x.css")) : undefined;
   const imageNames = Object.fromEntries(Object.entries(images).map(([id, image]) => [id, addAsset(Buffer.from(image.data, "base64"), imageExtension[image.mimeType], image.mimeType)]));
   const published = shop.published!;
-  const featuredRobata = process.env.GEMIHUB_HYBRID_DEMO === "true" && shop.slug === "akari";
   const sampleShop = /^sample-[a-f0-9]{24}$/.test(shop.slug);
   const live = posts.filter(post => articleKinds(published).includes(post.category));
   // Link previews need an absolute URL; a managed header image is served from the canonical address.
@@ -98,14 +97,14 @@ export function buildStorefront(shop: Shop, posts: PublicPost[], origin: string,
         const text = plainText(description);
         // Structured data repeats only facts the page shows: the sample home page lists its own
         // offerings and the regular hours text, and a custom about screen may leave out hours or menus.
-        const sampleHome = showsSampleHome(c, { sampleShop, featuredRobata });
+        const sampleHome = showsSampleHome(c, sampleShop);
         let shown = sampleHome ? [] : ["menus", "hours"];
         if (!sampleHome && c.screens?.about) {
           try { shown = compilePresentation(c.screens.about).slots; }
           catch { /* ShopAbout renders its default layout when the design cannot be compiled. */ }
         }
         const sampleFacts = sampleHome ? { hours: { regular: hoursText(c) },
-          products: sampleOfferings(c, featuredRobata && c.industry === "restaurant").map(({ key, name, type, price, currency }) => ({ ...(key.startsWith("legacy-") ? {} : { id: key }), name, type, price, currency })) } : {};
+          products: sampleOfferings(c).map(({ key, name, type, price, currency }) => ({ ...(key.startsWith("legacy-") ? {} : { id: key }), name, type, price, currency })) } : {};
         const jsonLd = post ? { "@context": "https://schema.org", "@type": post.category === "blogs" ? "BlogPosting" : "Article", headline: post.title, datePublished: post.publishedAt || post.date, url: localized(locale), inLanguage: locale, publisher: { "@type": "Organization", name: c.name }, ...(headerImage ? { image: headerImage } : {}) } : !path ? { ...shopJsonLd({ name: c.name, description: c.description, address: c.address, pageUrl: url,
           // The about panel's hours slot shows closures and special days too; the header's details
           // line shows only the regular hours and closed weekdays.
@@ -133,7 +132,7 @@ export function buildStorefront(shop: Shop, posts: PublicPost[], origin: string,
           jsonLd && !noindex && `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>`,
           post && `<meta name="gemihub-post-category" content="${post.category}"><meta name="gemihub-post-title" content="${escapeHtml(post.title)}"><meta name="gemihub-post-date" content="${post.date}">`,
         ].filter(Boolean).join("");
-        const body = renderToStaticMarkup(<StaticStorefront config={c} view={view} base={base} provisional={shop.publication === "provisional"} imageSources={sources} sampleShop={sampleShop} featuredRobata={featuredRobata} />);
+        const body = renderToStaticMarkup(<StaticStorefront config={c} view={view} base={base} provisional={shop.publication === "provisional"} imageSources={sources} sampleShop={sampleShop} />);
         pages[storefrontFile(path, hosted, locale)] = localizeShell(shell.html).replace(/<title>.*?<\/title>/s, "").replace("</head>", () => `${head}</head>`).replace('<div id="root"></div>', () => `<div id="root" data-page="static-storefront" data-shop-base="${escapeHtml(base)}" data-shop-slug="${escapeHtml(shop.slug)}">${body}</div><script defer src="/storefront-login.js"></script>`);
       };
       render({ kind: "home", posts: live }, c.name, c.description);
