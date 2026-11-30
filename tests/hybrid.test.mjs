@@ -811,6 +811,7 @@ test("shop and ambiguous requests keep document tools without fetching the notic
   const { engine, calls } = engineFixture({ getDocumentContext: async () => { reads++; return { catalog: [] }; } });
   for (const question of ["Compare two nearby restaurants", "空席を確認して", "What can you tell me?"]) {
     await engine.top.llm.chat({ parentSpan: "front", messages: [{ role: "user", content: question }], tools: [tool] });
+    assert.doesNotMatch(calls.at(-1).systemInstruction, /A workshop or class counts as an event/);
     assert.equal(calls.at(-1).request.tools[0].functionDeclarations[0].name, tool.function.name);
     assert.doesNotMatch(JSON.stringify(calls.at(-1).request.contents), /Published community data/);
   }

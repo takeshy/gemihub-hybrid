@@ -85,13 +85,26 @@ async function loadDocuments({ fetch: fetchImpl = globalThis.fetch, signal } = {
 // Keep a small notice in the first cloud request. Larger collections supply a catalog
 // so the existing function-calling step can select candidates without another model call.
 export async function documentContext(options) {
-  const documents = await loadDocuments(options);
+  return publishedDocumentContext(await loadDocuments(options));
+}
+
+function publishedDocumentContext(documents) {
   if (!documents.length) return null;
   const [only] = documents;
   if (documents.length === 1 && only.text.length <= 2400) {
     return { publishedNotice: { source: only.name, ...(only.updatedAt && { updatedAt: only.updatedAt }), text: only.text, ...pdfLink(only) } };
   }
-  return { catalog: documents.map(({ id, name, text }) => ({ id, name, excerpt: text.slice(0, 600) })) };
+  // The catalog also travels in an action receipt (65,536 serialized characters).
+  const catalog = documents.map(({ id, name, text }) => {
+    const item = { id, name, excerpt: text.slice(0, 600) };
+    if (JSON.stringify(item).length > 1250) {
+      item.name = name.slice(0, 120);
+      while (item.excerpt.length && JSON.stringify(item).length > 1250)
+        item.excerpt = item.excerpt.slice(0, Math.floor(item.excerpt.length / 2));
+    }
+    return item;
+  });
+  return { catalog };
 }
 
 function selectedDocumentResults(selected, query, limit, documentCount) {
@@ -136,6 +149,10 @@ export async function searchChatDocuments(args, options) {
       if (selected.some(doc => !doc)) throw new Error("Document no longer published");
       return selectedDocumentResults(selected, args.query, args.limit ?? 5, documents.length);
     }
-    return { ok: true, ...searchDocuments(documents, args.query, args.limit) };
+    const matches = searchDocuments(documents, args.query, args.limit);
+    if (matches.results.length || !documents.length) return { ok: true, ...matches };
+    // A query such as "events" need not occur in a workshop announcement.
+    // Return published evidence even if the initial prefetch failed or was skipped.
+    return { ok: true, documentCount: documents.length, ...publishedDocumentContext(documents) };
   } catch { return { ok: false, reason: "資料を検索できませんでした。少し待ってからお試しください。" }; }
 }

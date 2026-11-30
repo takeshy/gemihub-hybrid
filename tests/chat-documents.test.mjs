@@ -207,3 +207,20 @@ test("later excerpts are ranked on uncovered text even when the prefix has three
   assert.doesNotMatch(response.results[0].text, /December/);
   assert.match(response.results[0].additional[0].text, /December 5/);
 });
+
+test("a broad English event search can inspect published notices after a keyword miss", async () => {
+  const flyer = { id: "flyer", name: "Nakazakicho Flyer Workshop", text: "Fictional beginner class, December 5.", updatedAt: "2026-11-30" };
+  let documents = [flyer];
+  const options = { fetch: async () => Response.json({ version: 1, documents }) };
+  const search = () => searchChatDocuments({ query: "events" }, options);
+  assert.deepEqual((await search()).publishedNotice, { source: flyer.name, text: flyer.text, updatedAt: flyer.updatedAt });
+  documents = Array.from({ length: 49 }, (_, i) => ({ id: String(i), name: '"'.repeat(255), text: '"'.repeat(2000) })).concat(flyer);
+  const fallback = await search();
+  assert.ok(JSON.stringify(fallback).length <= 65536);
+  assert.equal(fallback.catalog.length, 50);
+  const candidate = fallback.catalog.find(item => item.name === flyer.name);
+  const read = await searchChatDocuments({ query: "events", documentIds: [candidate.id] }, options);
+  assert.equal(read.results[0].text, flyer.text);
+  documents = [];
+  assert.deepEqual((await search()).results, []);
+});
