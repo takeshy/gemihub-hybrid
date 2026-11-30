@@ -134,7 +134,7 @@ flowchart LR
 - **Firebase Hybrid Text AI**
   The submission's visitor text experience runs through Firebase AI Logic without API key entry.
 
-When managed voice AI is enabled, **Talk to AI** appears beside the heading at the top of both the town-guide and shop chat screens. It opens a compact voice panel at the bottom right while leaving the rest of the page usable; closing the panel or pressing Esc ends the microphone session. The button appears inside chat, and shop confirmations remain on screen. See [AI and voice settings](docs/managed-ai.md#親の音声会話).
+When managed voice AI is enabled, **Talk to AI** appears beside the heading at the top of both the town-guide and shop chat screens. It opens a compact voice panel at the bottom right while leaving the rest of the page usable; closing the panel or pressing Esc ends the microphone session. The button appears inside chat, and shop confirmations remain on screen.
 
 ---
 
@@ -223,7 +223,6 @@ Default local endpoints:
 ## Documentation
 
 - Shop app details: [apps/shop/README.md](apps/shop/README.md) ([日本語](apps/shop/README_ja.md))
-- Managed AI vs. BYOK & voice setup: [docs/managed-ai.md](docs/managed-ai.md)
 - Authentication & Cloud Storage: [docs/storage-auth.md](docs/storage-auth.md)
 - Monorepo overview: [docs/monorepo.md](docs/monorepo.md)
 - Specifications: [Shop Introduction](specs/SHOP_INTRODUCTION_SPEC.md) / [Restaurant Booking](specs/restaurant-spec.md) / [Admin UI](specs/ADMIN_SPEC.md)

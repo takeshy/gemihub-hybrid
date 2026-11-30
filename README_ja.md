@@ -65,7 +65,7 @@ flowchart LR
 - **Firebase AI Logic によるハイブリッド推論**
   来店者はAPIキーを入力せずに、端末内またはクラウドでテキストの回答を受け取れます。
 
-運営の音声AIが有効なら、親・店舗ともAIチャット画面上部の見出し横に「音声で話す」を表示します。押すと右下に小さな音声パネルが開き、ほかの画面も操作できます。「閉じる」またはEscでマイク・音声接続を終了します。店舗の確認画面は画面上で操作し、確認後に音声モードへ戻ります。詳細は[AIと音声の設定](docs/managed-ai.md#親の音声会話)を参照してください。
+運営の音声AIが有効なら、親・店舗ともAIチャット画面上部の見出し横に「音声で話す」を表示します。押すと右下に小さな音声パネルが開き、ほかの画面も操作できます。「閉じる」またはEscでマイク・音声接続を終了します。店舗の確認画面は画面上で操作し、確認後に音声モードへ戻ります。
 
 ---
 
@@ -156,7 +156,6 @@ npm run dev:demo
 より詳しい仕様や設定方法は各ドキュメントを参照してください。
 
 - 店舗アプリの詳しい説明: [apps/shop/README_ja.md](apps/shop/README_ja.md)
-- AI モード（Managed / BYOK）と音声設定: [docs/managed-ai.md](docs/managed-ai.md)
 - 認証・保存先（Google ログイン / Cloud Storage）: [docs/storage-auth.md](docs/storage-auth.md)
 - モノレポ構成について: [docs/monorepo.md](docs/monorepo.md)
 - 機能仕様: [店舗紹介仕様](specs/SHOP_INTRODUCTION_SPEC.md) / [飲食店予約仕様](specs/restaurant-spec.md) / [管理画面仕様](specs/ADMIN_SPEC.md)
