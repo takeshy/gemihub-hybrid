@@ -85,9 +85,9 @@ Every question Nano answers is one less cloud request a shop has to pay for.
 
 ## What we learned
 
-Free-form natural language makes the app easier to use, whether shopkeepers are setting up a page or visitors are asking questions in their own words. Underneath, clear schemas and a bounded set of facts make a small on-device model like Gemini Nano practical. That structure lets me switch between on-device and cloud models per request and connect separate shop systems together.
+I learned that natural language works on both sides. Shopkeepers can describe the site they want in their own words, and visitors can ask questions the same way. What makes this work behind the scenes is structure. Once published shop information goes into a shared schema, Gemini Nano has a reliable set of facts to work with, and it can answer “What time does this shop close?” from them. A question like “Is there a table for four at 7 p.m.?” needs live data, so it goes to the cloud, which checks the shop’s booking system.
 
-Finding the right balance between what people can ask and what the model can answer from published facts turned out to be the most important part of building a hybrid app.
+The hardest part was designing data structures that hold up to free-form natural language, so shopkeepers can register their information in their own words and Nano can still answer visitors' questions reliably.
 
 ## What's next for Gemihub Hybrid
 
