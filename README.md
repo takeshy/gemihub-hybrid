@@ -127,14 +127,12 @@ flowchart LR
   Restaurants, craft & stationery stores, salons, and other local businesses can generate and update custom-designed websites, menus, and booking flows using natural language and photos.
 - **Town-Guide AI × Distributed Shop AIs**  
   Given combined visitor constraints (date/time, party size, dietary restrictions, follow-up stops, etc.), the town-guide AI queries participating shops' read-only MCP agents upon user confirmation, compares availability and offerings, and suggests a multi-stop route.
-- **Voice & Multilingual Guidance**  
-  Visitors can consult the town guide and individual shop AIs via live voice conversation as well as multilingual text (e.g., English and Japanese).
+- **Multilingual Guidance & Dictation**  
+  Visitors can ask the town guide and individual shop AIs in English or Japanese, by typing or by dictating with the microphone.
 - **Local Document Retrieval (PDF, Markdown, etc.)**  
   Town operators can upload and publish local notices, public facility guides, and event flyers (such as local festival PDFs) so the portal can answer community questions with source citations.
 - **Firebase Hybrid Text AI**
   The submission's visitor text experience runs through Firebase AI Logic without API key entry.
-
-When managed voice AI is enabled, **Talk to AI** appears beside the heading at the top of both the town-guide and shop chat screens. It opens a compact voice panel at the bottom right while leaving the rest of the page usable; closing the panel or pressing Esc ends the microphone session. The button appears inside chat, and shop confirmations remain on screen.
 
 ---
 
@@ -152,7 +150,7 @@ In **Ask the town guide**, select **Download Nakazakicho** over Wi-Fi or mobile 
 
 - **Google Gemini API**
   - Hybrid visitor text: Firebase AI Logic, Gemini Nano / `gemini-3.5-flash-lite`
-  - Live voice interaction: `gemini-3.8-live`
+  - Live voice interaction (inherited; off in this deployment): `gemini-3.8-live`
   - Storefront/theme and page HTML/CSS generation: `gemini-4-argon`
   - Visual review and genre classification support
 - **Open Agentic Web** (built on [agentify-website](https://github.com/cognizant-ai-labs/agentic-web))  
