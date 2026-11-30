@@ -70,9 +70,9 @@ routing pipeline on the Firebase AI Logic Web SDK.
    first-turn question about one shop — hours, address, menu, listed prices,
    dietary labels as listed — is answered by Gemini Nano from that shop's published
    schema.org JSON-LD facts (with date-specific hours overriding weekly hours),
-   with streaming. Remote Config sets the size limits (1,200 characters for the
-   question, 12,000 for the context), routing oversized fact sets safely to the
-   cloud.
+   with streaming. Size limits default to 1,200 characters for the question and
+   12,000 for the context, adjustable within fixed bounds through Remote Config;
+   oversized fact sets are routed safely to the cloud.
 3. **Cloud: reasoning and live data** (`ONLY_IN_CLOUD`). Comparisons across
    shops, community document search, allergy questions, totals and budgets,
    follow-ups that depend on earlier turns, and availability checks and
@@ -89,13 +89,15 @@ live availability checks, and reservation confirmation.
 
 ## Challenges we ran into
 
-Chrome needs a user action to download Gemini Nano. Early on, a race between
-preparing the model and sending the first message sent even browsers that
-already had Nano to the cloud on the first turn. Checking availability at
-startup, which needs no user action, and waiting up to 250 ms fixed this
-while allowing cloud chat during the download. Each tab allows 40 cloud calls
-per rolling 10 minutes. One question may use several calls. On-device calls
-are unlimited. The cap is deliberate: designed not to interrupt a typical
+Chrome needs a user action to download Gemini Nano. Early on, even browsers
+that already had Nano sent the first turn to the cloud, because the model
+wasn't loaded yet when the first message arrived. Checking availability at
+startup, which needs no user action, lets the app load an already-downloaded
+model right away, while cloud chat stays available during a first-time
+download. Each tab allows 40 cloud calls per rolling 10 minutes. One question
+may use several calls. On-device answers don't count toward the cap, and when
+the cap is reached, visitors with Nano can keep asking about a shop's
+published facts. The cap is deliberate: designed not to interrupt a typical
 visit, and its presence gives visitors a reason to enable the free,
 unlimited on-device AI.
 
