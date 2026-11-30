@@ -8,7 +8,8 @@ export const DEFAULT_POLICY = Object.freeze({
 });
 
 export function boundedPolicy(values = {}) {
-  const integer = (name, min, max) => Number.isInteger(Number(values[name]))
+  // Remote Config's asNumber() turns a blank or non-numeric value into 0: treat that as unset.
+  const integer = (name, min, max) => Number.isInteger(Number(values[name])) && Number(values[name]) > 0
     ? Math.max(min, Math.min(max, Number(values[name]))) : DEFAULT_POLICY[name];
   return {
     localQuestionChars: integer("localQuestionChars", 100, 2000),
@@ -53,6 +54,37 @@ const comparison = /比較|比べ|どちら|どっち|それぞれ|複数|巡り
 const historyDependent = /さっき|先ほど|前の|その店|そこ|それ|あそこ|同じ|\b(?:that shop|there|previous|earlier|same|it)\b/i;
 const staticShopFact = /金額|料金|価格|値段|いくら|営業時間|何時|休[み業]|定休日|住所|場所|アクセス|行き方|どこ|どんな|扱[うっい]|紹介|メニュー|商品|コース|料理|ベジタリアン|ヴィーガン|ビーガン|雰囲気|席|個室|カウンター|\b(?:price\w*|cost\w*|how\s+much|fee\w*|hours|open|close\w*|address|where|direction\w*|sell|product\w*|menu|course\w*|dish\w*|about|located|vegetarian|vegan|vibe|atmosphere|seat\w*|counter|private|what\s+(?:kind|type)\s+of\s+(?:shop|store|business))\b/i;
 
+// A question about one shop may only run on the device when it does not name another business.
+// Nano can attach the supplied shop's facts to any shop named in the question, so a subject that is
+// neither this shop, one of its items, nor a generic word (a day, a meal, "this shop") goes to the cloud.
+const genericSubject = /^(?:(?:この|その|あなたの|御|貴)?(?:お?店|こちら|当店|貴店|ここ|そちら|あなた)|今日|明日|明後日|本日|今週|来週|今月|週末|土日|平日|祝日|祝前日|年末年始|お盆|[日月火水木金土](?:曜日?)?|ランチ|ディナー|夜|昼|朝|夕方|深夜|ラストオーダー|駐車場|最寄り駅?|駅|入口|トイレ|子供|子ども|ペット|支払い方法)$/;
+const englishGeneric = new Set(["i", "ok", "lo", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "mon", "tue", "wed", "thu", "fri", "sat", "sun", "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december", "japan", "japanese", "english", "jst"]);
+const compact = value => String(value || "").normalize("NFKC").toLowerCase().replace(/[\s・･·'’.,-]+/g, "");
+export function namesAnotherShop(question, shopName, products = []) {
+  const own = [shopName, ...(Array.isArray(products) ? products : []).map(item => typeof item === "string" ? item : item?.name)]
+    .filter(name => typeof name === "string" && name.trim());
+  const known = subject => {
+    const key = compact(subject);
+    return !key || own.some(name => { const item = compact(name); return item && (key.includes(item) || item.includes(key)); });
+  };
+  const text = question.normalize("NFKC").trim();
+  // Japanese: the topic before the first の/は/って/を, as in 「トラットリア・ソーレの営業時間は？」.
+  const subject = text.replace(/^(?:この|その|こちらの|そちらの|あなたの)/, "").match(/^(.{1,40}?)(?:の|は|って|を)/)?.[1]?.trim();
+  if (subject && /[぀-ヿ一-鿿]/.test(subject) && !genericSubject.test(subject.replace(/\s+/g, ""))
+      && !staticShopFact.test(subject) && !known(subject)) return true;
+  // English: a capitalized name in a possessive or after at/about/is/does, as in "Is Trattoria Sole open?"
+  // or "Trattoria Sole's hours". A capitalized item name ("the Winter course") is not in those positions.
+  const name = "([A-Z][\\w&-]*(?:\\s+[A-Z][\\w&-]*)*)";
+  const english = [new RegExp(`${name}['’]s\\b`, "g"),
+    new RegExp(`\\b(?:[Aa]t|[Aa]bout|[Ii]s|[Dd]oes|[Dd]o|[Ff]rom|[Aa]re)\\s+${name}`, "g")];
+  return english.some(pattern => [...text.matchAll(pattern)].some(match => {
+    const words = match[1].split(/\s+/).filter(word => !englishGeneric.has(word.toLowerCase()));
+    return words.length > 0 && !known(words.join(" ")) && !words.every(word => known(word));
+  }));
+}
+
 export function isBookingIntent(question) {
   return typeof question === "string" && bookingIntent.test(question);
 }
@@ -71,6 +103,8 @@ export function routePolicy({ question, contextChars = 0, historyCount = 0,
   if (existingBooking.test(question) || (booking && editBooking.test(question))) return { local: false, reason: "transaction" };
   if (priceQuestion.test(question) && (task === "decision" || booking || !asksForListedPrice(question, products, shopName)))
     return { local: false, reason: "transaction" };
+  if (shopName && (task === "single_shop" || task === "booking_preflight") && namesAnotherShop(question, shopName, products))
+    return { local: false, reason: "other_shop" };
   if (task === "booking_preflight") {
     if (!booking || /支払|決済|予算|合計|アレルギー|\b(?:pay\w*|budget|total|allerg\w*)\b/i.test(question))
       return { local: false, reason: "transaction" };

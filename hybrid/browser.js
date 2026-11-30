@@ -99,7 +99,8 @@ export function installHybridEngine(engine, connection, { getShops, getFacts, ge
           facts = getFacts?.();
           preflightShopName = facts?.name || null;
         } else {
-          const shops = (getShops?.() || []).map(registryFacts);
+          // A registry row without a name can neither be matched nor named in an answer.
+          const shops = (getShops?.() || []).map(registryFacts).filter(shop => shop.name?.trim());
           const named = shops.filter(shop => normalize(question).includes(normalize(shop.name)));
           let savedAnswer;
           try { savedAnswer = await savedFinderAnswer(hybrid, getSavedTown, question, named, request.signal); }
@@ -128,7 +129,7 @@ export function installHybridEngine(engine, connection, { getShops, getFacts, ge
         // Tier 1: On-device booking preflight slot extraction (only when Nano is ready).
         if (preflightShopName && isBookingIntent(question) && hybrid.device === "ready") {
           const preflightPrompt = bookingPreflightPrompt(question, preflightShopName);
-          const preflightRoute = routePolicy({ question, historyCount, contextChars: preflightPrompt.length, task: "booking_preflight" }, hybrid.policy);
+          const preflightRoute = routePolicy({ question, historyCount, contextChars: preflightPrompt.length, task: "booking_preflight", shopName: preflightShopName }, hybrid.policy);
           if (preflightRoute.local) {
             try {
               const preflight = await hybrid.generate({ task: "booking_preflight", question, historyCount,
@@ -350,6 +351,27 @@ export function mountHybridControls(engine, connection) {
     pill.textContent = formatTelemetry(entry);
     bubble.append(pill);
   };
+  // A failed turn keeps the visitor's message in its bubble. When neither the cloud nor the
+  // device model could answer (offline, quota, timeout), offer to send that same message again.
+  const addRetry = bubble => {
+    const users = [...messages.querySelectorAll(".ns-msg.user")]
+      .filter(user => user.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const text = users.at(-1)?.textContent?.trim();
+    if (!text || bubble.querySelector(".hybrid-retry")) return;
+    const retry = document.createElement("button");
+    retry.type = "button"; retry.className = "hybrid-retry";
+    retry.textContent = label("もう一度送る", "Send again");
+    retry.addEventListener("click", () => {
+      const input = root.querySelector("#ns-input");
+      const send = root.querySelector("#ns-send");
+      if (!input || !send || send.disabled || inputBar?.dataset.turnActive === "true") return;
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      retry.remove();
+      send.click();
+    });
+    bubble.append(document.createElement("br"), retry);
+  };
   const labelObserver = new MutationObserver(records => {
     for (const record of records) {
       if (record.target.id === "ns-rows") {
@@ -362,8 +384,11 @@ export function mountHybridControls(engine, connection) {
         if (node.matches(".user")) {
           pendingLabel = null;
           clearPreview();
+          // An older failure's retry would resend a message the conversation has moved past.
+          for (const stale of messages.querySelectorAll(".hybrid-retry")) stale.remove();
         } else if (node.matches(".bot") && !node.matches(transient)) {
           clearPreview();
+          if (node.textContent.startsWith("⚠️")) { pendingLabel = null; addRetry(node); continue; }
           if (pendingLabel) {
             attachLabel(node, pendingLabel);
             pendingLabel = null;

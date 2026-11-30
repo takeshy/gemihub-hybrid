@@ -19,6 +19,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+test("blank or non-numeric Remote Config values (asNumber() 0) keep the defaults", () => {
+  const policy = boundedPolicy({ localQuestionChars: 0, localContextChars: null, maxOutputTokens: 0 });
+  assert.equal(policy.localQuestionChars, 1200);
+  assert.equal(policy.localContextChars, 12000);
+  assert.equal(policy.maxOutputTokens, 4096);
+  assert.equal(boundedPolicy({ maxOutputTokens: 1 }).maxOutputTokens, 256);
+});
+
 test("tools, deep/dependent history, comparisons and live transactional questions cannot be routed locally", () => {
   const policy = boundedPolicy({ localQuestionChars: 999999, localContextChars: 999999 });
   assert.equal(policy.localQuestionChars, 2000);
@@ -183,6 +191,22 @@ test("named shop list prices allow missing directory products and match publishe
   }
   for (const products of [undefined, []])
     assert.equal(routePolicy({ question:"How much is half the Winter course at Robata Akari?", products, shopName:"Robata Akari" }).local, false);
+});
+
+test("a question that names another shop never runs on the device with this shop's facts", () => {
+  // Real-device regression: Nano answered Trattoria Sole's hours with Robata Akari's own hours.
+  for (const [question, shopName] of [["トラットリア・ソーレの営業時間は？", "炉端 灯"], ["広東 龍は何時から？", "炉端 灯"],
+    ["スターバックスは何時から？", "炉端 灯"], ["What are Trattoria Sole's hours?", "Robata Akari"],
+    ["Is Trattoria Sole open on Sunday?", "Robata Akari"], ["What time does Canton Ryu open?", "Robata Akari"]])
+    assert.equal(routePolicy({ question, shopName }).reason, "other_shop", question);
+  assert.equal(routePolicy({ question: "トラットリア・ソーレを金曜に予約したい", shopName: "炉端 灯", task: "booking_preflight" }).reason, "other_shop");
+  for (const [question, shopName] of [["営業時間とメニューを教えて", "炉端 灯"], ["炉端灯の住所は？", "炉端 灯"], ["このお店の住所は？", "炉端 灯"],
+    ["金曜日の営業時間は？", "炉端 灯"], ["ランチの営業時間は？", "炉端 灯"], ["ベジタリアン向けのメニューはありますか", "炉端 灯"],
+    ["What are Robata Akari's opening hours and menu items?", "Robata Akari"], ["What time do you open on Friday?", "Robata Akari"],
+    ["How much is the Winter robata course at Robata Akari?", "Robata Akari"]])
+    assert.equal(routePolicy({ question, shopName }).local, true, question);
+  for (const question of ["今週金曜に炉端 灯を予約したい", "席を予約したい", "金曜日の19時に2名で予約したい"])
+    assert.equal(routePolicy({ question, shopName: "炉端 灯", task: "booking_preflight" }).local, true, question);
 });
 
 test("new bookings and routine menu changes do not imply an existing reservation", () => {

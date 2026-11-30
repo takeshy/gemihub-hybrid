@@ -142,7 +142,10 @@ before integrating the full finder. Mocked tests do not satisfy this milestone.
       dialog and MCP tools. Existing booking tests cover validation/idempotency.
 - [x] No visitor API-key entry, saved-key flow or BYOK relay is exposed.
 - [x] Remote Config uses defaults/cached values while fetching in the background.
-- [ ] Offline plus unavailable local model gives a recoverable failure.
+- [x] Offline plus unavailable local model gives a recoverable failure.
+      Verified 2026-11-30 in local Chromium with every non-loopback request
+      blocked and no LanguageModel (tests/hybrid-retry-browser-check.mjs, town
+      guide and shop page): the message stays and "Send again" resends it.
 - [x] Badges/logs identify the final answer source correctly in mixed turns.
 - [x] The upstream repository, app containers and data are unchanged. Only the
       authorized DNS record/Caddy host route was added for the separate clone.
