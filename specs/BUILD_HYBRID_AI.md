@@ -135,7 +135,13 @@ before integrating the full finder. Mocked tests do not satisfy this milestone.
 - [x] A browser without Nano completes the same simple question in the cloud.
 - [x] Unavailable/unprepared Nano does not stall online chat.
 - [x] A shop question uses only that shop's facts and works on-device.
-- [ ] Missing facts and requests for another shop do not produce invented facts.
+- [x] Missing facts and requests for another shop do not produce invented facts.
+      Verified 2026-11-30 on https://hybrid.gemihub.net: the town guide said
+      Robata Akari's parking is not published and found no unlisted shop type.
+      On the Robata Akari page, 「トラットリア・ソーレの営業時間は？」 had
+      first been answered ON_DEVICE with Akari's own hours; after ede75e9 routes
+      it to the cloud (other_shop), the IN_CLOUD answer says it has no
+      information about Trattoria Sole and gives only Akari's own hours.
 - [x] Invalid routing JSON, unknown shop IDs and history-dependent follow-ups
       route safely to cloud processing.
 - [x] The public demo reservation completes through the existing confirmation
